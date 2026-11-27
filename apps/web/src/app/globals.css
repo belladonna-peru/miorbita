@@ -1,0 +1,90 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource/caveat/600.css";
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", sans-serif;
+  --font-hand: "Caveat", cursive;
+
+  --color-space: #090918;
+  --color-ink: #14142b;
+  --color-muted: #55556e;
+  --color-line: #ececf4;
+  --color-paper: #f4f4f9;
+  --color-orbi: #6366f1;
+  --color-gold: #fbbf24;
+
+  --color-fin: #10b981;
+  --color-fin-ink: #047857;
+  --color-fin-tint: #e8fbf2;
+  --color-ren: #f97316;
+  --color-ren-ink: #9a3412;
+  --color-ren-tint: #fff3e8;
+  --color-com: #ec4899;
+  --color-com-ink: #9d174d;
+  --color-com-tint: #fdeff7;
+  --color-fam: #0ea5e9;
+  --color-fam-ink: #075985;
+  --color-fam-tint: #eaf6fd;
+
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html { background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+body { font-family: var(--font-sans); overflow-x: hidden; }
+::selection { background: var(--color-gold); color: var(--color-space); }
+
+/* Accesibilidad: letra grande, alto contraste, modo simple */
+html.a11y-big { font-size: 112.5%; }
+html.a11y-contrast { --color-muted: #2a2a40; --color-line: #b9b9cc; }
+html.a11y-contrast .glass { background: rgb(9 9 24 / 0.92) !important; backdrop-filter: none !important; }
+html.a11y-simple *, html.a11y-simple *::before, html.a11y-simple *::after { animation: none !important; transition: none !important; }
+
+.glass { background: rgb(255 255 255 / 0.07); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border: 1px solid rgb(255 255 255 / 0.14); }
+.glass-light { background: rgb(255 255 255 / 0.78); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid #fff; }
+
+.mesh {
+  background:
+    radial-gradient(55% 60% at 12% 18%, #3b2a8c 0%, transparent 62%),
+    radial-gradient(45% 55% at 88% 28%, #0e5a7a 0%, transparent 62%),
+    radial-gradient(60% 50% at 55% 105%, #5b1f6b 0%, transparent 62%),
+    var(--color-space);
+}
+.grain::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .09; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Tarjetas con luz que sigue al puntero (variables escritas sin re-render) */
+.spotlight { position: relative; isolation: isolate; }
+.spotlight::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; opacity: 0; transition: opacity .4s;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), var(--glow, rgb(99 102 241 / .18)), transparent 60%);
+}
+.spotlight:hover::before { opacity: 1; }
+
+@property --ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes rot { to { --ang: 360deg; } }
+.conic-border {
+  border: 2px solid transparent;
+  background: linear-gradient(var(--color-space), var(--color-space)) padding-box,
+    conic-gradient(from var(--ang), #fbbf24, #f472b6, #38bdf8, #34d399, #fbbf24) border-box;
+  animation: rot 5s linear infinite;
+}
+
+@keyframes marquee { to { transform: translateX(-50%); } }
+.marquee { animation: marquee 38s linear infinite; }
+@keyframes ping { 0% { transform: scale(1); opacity: .6 } 100% { transform: scale(2.6); opacity: 0 } }
+.ping { animation: ping 1.9s ease-out infinite; }
+
+.paper-lines { background: repeating-linear-gradient(#fffdf4 0 35px, #e9e2cc 35px 36px); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}
+:focus-visible { outline: 3px solid var(--color-gold); outline-offset: 3px; border-radius: 10px; }
