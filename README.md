@@ -24,6 +24,39 @@ miorbita/
 
 Cada app nueva tendrá su propio esquema en la base (`fin`, `ren`, `com`, `fam`) y, cuando crezca, su propio servicio. Así, si una falla, las demás siguen.
 
+## Las apps separadas
+
+| App | Carpeta | En tu PC | Datos |
+|---|---|---|---|
+| MiÓrbita (portada, cuenta, inicio) | `apps/web` | http://localhost:3000 | PostgreSQL (pgAdmin) |
+| Orbi Rentas | `apps/rentas` | http://localhost:3002 | En el propio equipo (PGlite), funciona sin internet |
+| Programa de escritorio | `apps/escritorio` | `npm run escritorio` | Cada app guarda en `AppData\Roaming\MiOrbita` |
+
+`npm run dev` levanta la web y Rentas a la vez. Solo Rentas: `npm run rentas`.
+
+### Orbi Rentas
+- Vite + React + Tailwind. Su base de datos es **PGlite** (PostgreSQL dentro de la app), con el esquema `ren` y migraciones en `apps/rentas/migrations` que se aplican solas al abrir.
+- Los datos viven en el equipo (no en pgAdmin) para que funcione sin internet. Cuando sincronicemos, el mismo esquema `ren` irá al servidor.
+- Pruebas de la lógica de cobros: `npm test -w @miorbita/rentas`.
+- Si cambias `apps/rentas/src/db/schema.ts`: `npm run db:generate -w @miorbita/rentas`.
+
+### Programa de escritorio (Windows)
+- `npm run escritorio` lo abre para probar.
+- `npm run instalador` crea `apps/escritorio/salida/MiOrbita-Instalador-<versión>.exe`.
+- **Actualizaciones:** sube el número de `version` en `apps/escritorio/package.json`, crea un token de GitHub (permiso *Contents: read and write* sobre el repo `belladonna-peru/miorbita-escritorio`, que debe ser **público** porque de ahí descargan los usuarios) y ejecuta:
+  ```powershell
+  $env:GH_TOKEN="tu-token"; npm run publicar -w @miorbita/escritorio
+  ```
+  Los programas instalados la descargan solos y se instala al reiniciar. Los datos no se tocan.
+
+### Android (Orbi Rentas)
+Necesitas Android Studio. La primera vez:
+```powershell
+cd apps\rentas
+npx cap add android
+```
+Cada vez que cambies algo: `npm run android:preparar -w @miorbita/rentas` y luego `npm run android:abrir -w @miorbita/rentas` → en Android Studio, **Build → Build APK(s)**. Instalar el APK nuevo encima del anterior conserva los datos.
+
 ## Cómo entra una persona
 
 1. Escribe su correo en `/entrar` y recibe un código de 6 números (vence en 10 min, 5 intentos, máximo 3 códigos cada 10 min).

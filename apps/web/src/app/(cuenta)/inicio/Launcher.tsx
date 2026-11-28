@@ -13,7 +13,7 @@ function greeting() {
   return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'
 }
 
-export function Launcher({ name, mine, others, soon }: { name: string; mine: Mine[]; others: LiveApp[]; soon: Soon[] }) {
+export function Launcher({ name, mine, others, soon, urls }: { name: string; mine: Mine[]; others: LiveApp[]; soon: Soon[]; urls: Record<string, string> }) {
   const first = name.split(' ')[0]
   return (
     <div className="min-h-dvh bg-paper">
@@ -48,10 +48,21 @@ export function Launcher({ name, mine, others, soon }: { name: string; mine: Min
                     <span className="text-sm text-muted">Plan {a.planName}{a.trialDays !== null ? ` · prueba: ${a.trialDays} días` : ''}</span>
                   </div>
                 </div>
-                {/* Estado honesto: las apps se están construyendo una por una. */}
-                <div className="rounded-2xl p-4 text-[15px]" style={{ background: a.tint, color: a.ink }}>
-                  <b>Ya está activada.</b> Estamos terminando esta app: te avisamos por correo apenas puedas usarla.
-                </div>
+                {urls[a.id] ? (
+                  <div className="flex flex-col gap-3">
+                    <p className="rounded-2xl p-4 text-[15px]" style={{ background: a.tint, color: a.ink }}>
+                      <b>Lista para usar.</b> Funciona también sin internet en tu PC y en tu celular.
+                    </p>
+                    <a href={urls[a.id]} className="flex h-12 items-center justify-center rounded-2xl text-[15px] font-extrabold text-white" style={{ background: a.color }}>
+                      Abrir {a.name}
+                    </a>
+                  </div>
+                ) : (
+                  /* Estado honesto: las apps se están construyendo una por una. */
+                  <div className="rounded-2xl p-4 text-[15px]" style={{ background: a.tint, color: a.ink }}>
+                    <b>Ya está activada.</b> Estamos terminando esta app: te avisamos por correo apenas puedas usarla.
+                  </div>
+                )}
               </motion.li>
             ))}
           </ul>

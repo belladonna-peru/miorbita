@@ -1,0 +1,81 @@
+{
+  "name": "@miorbita/escritorio",
+  "productName": "MiÓrbita",
+  "version": "1.0.0",
+  "description": "MiÓrbita para Windows: tus apps sin internet.",
+  "author": "MiÓrbita",
+  "private": true,
+  "main": "src/principal.cjs",
+  "scripts": {
+    "preparar": "node scripts/preparar.mjs",
+    "abrir": "npm run preparar && electron .",
+    "instalador": "npm run preparar && electron-builder --win --x64 --publish never",
+    "publicar": "npm run preparar && electron-builder --win --x64 --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "pe.miorbita.escritorio",
+    "productName": "MiÓrbita",
+    "executableName": "MiOrbita",
+    "artifactName": "MiOrbita-Instalador-${version}.${ext}",
+    "directories": {
+      "output": "salida",
+      "buildResources": "recursos"
+    },
+    "files": [
+      "src/**/*",
+      "recursos/icono.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "apps-web",
+        "to": "apps-web"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "recursos/icono.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MiÓrbita",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "recursos/icono.ico",
+      "uninstallerIcon": "recursos/icono.ico",
+      "language": "3082"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "recursos/icono.png"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "belladonna-peru",
+        "repo": "miorbita-escritorio",
+        "releaseType": "release"
+      }
+    ]
+  }
+}

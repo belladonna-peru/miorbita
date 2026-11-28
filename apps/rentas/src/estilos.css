@@ -1,0 +1,74 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", sans-serif;
+
+  --color-space: #0c0a1d;
+  --color-ink: #1c1917;
+  --color-muted: #6b625b;
+  --color-line: #efe6dd;
+  --color-paper: #fffaf5;
+  --color-card: #ffffff;
+  --color-orbi: #6366f1;
+  --color-gold: #fbbf24;
+
+  --color-ren: #f97316;
+  --color-ren-deep: #c2410c;
+  --color-ren-ink: #9a3412;
+  --color-ren-tint: #fff1e6;
+
+  --color-ok: #059669;
+  --color-ok-tint: #e7f8f0;
+  --color-bad: #dc2626;
+  --color-bad-tint: #fdecec;
+  --color-warn: #b45309;
+  --color-warn-tint: #fef4e2;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html { background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  body { font-family: var(--font-sans); min-height: 100dvh; }
+  ::selection { background: var(--color-gold); color: var(--color-space); }
+  :focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; border-radius: 10px; }
+  input, select, textarea, button { font: inherit; color: inherit; }
+  input[type="date"] { min-height: 3.25rem; }
+}
+
+/* Números con ancho fijo: los montos no "bailan" al cambiar */
+.num { font-variant-numeric: tabular-nums; }
+
+/* Fondo cálido del encabezado */
+.calido {
+  background:
+    radial-gradient(60% 80% at 0% 0%, #ffedd5 0%, transparent 60%),
+    radial-gradient(50% 70% at 100% 10%, #fde7f3 0%, transparent 60%),
+    var(--color-paper);
+}
+.hero-ren {
+  background:
+    radial-gradient(70% 90% at 100% 0%, #fdba74 0%, transparent 55%),
+    radial-gradient(60% 80% at 0% 100%, #9a3412 0%, transparent 60%),
+    linear-gradient(135deg, #f97316, #ea580c);
+}
+
+/* Espacio para la barra inferior y el "notch" de los celulares */
+.pb-barra { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+.barra-inferior { padding-bottom: env(safe-area-inset-bottom); }
+@media (min-width: 900px) { .pb-barra { padding-bottom: 2.5rem; } }
+
+/* Solo se imprime el documento elegido (recibo o contrato) */
+#imprimible { display: none; }
+@media print {
+  body > #root { display: none !important; }
+  #imprimible { display: block !important; }
+  @page { margin: 18mm; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

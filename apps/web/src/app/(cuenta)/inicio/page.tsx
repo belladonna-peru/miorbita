@@ -20,5 +20,7 @@ export default async function InicioPage() {
   }).filter((x): x is NonNullable<typeof x> => x !== null)
   const others = LIVE_APPS.filter((a) => !acts.some((x) => x.appId === a.id))
   const soon = SOON.map((s) => ({ id: s.id, name: s.name, line: s.line, color: s.color }))
-  return <Launcher name={user.name ?? ''} mine={mine} others={others} soon={soon} />
+  // Apps que ya se pueden abrir. Cada una es un proyecto aparte con su propia dirección.
+  const urls: Record<string, string> = { ren: process.env.URL_RENTAS ?? 'http://localhost:3002' }
+  return <Launcher name={user.name ?? ''} mine={mine} others={others} soon={soon} urls={urls} />
 }

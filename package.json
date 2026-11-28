@@ -2,13 +2,19 @@
   "name": "miorbita",
   "private": true,
   "packageManager": "npm@10.9.0",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "db:generate": "npm run generate -w @miorbita/db",
-    "db:migrate": "npm run migrate -w @miorbita/db"
+    "db:migrate": "npm run migrate -w @miorbita/db",
+    "rentas": "npm run dev -w @miorbita/rentas",
+    "escritorio": "npm run abrir -w @miorbita/escritorio",
+    "instalador": "npm run instalador -w @miorbita/escritorio"
   },
   "devDependencies": {
     "turbo": "^2.11.13",
