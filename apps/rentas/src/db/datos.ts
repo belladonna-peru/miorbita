@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { abrirBase } from './client'
-import { perfil, propiedades, unidades, inquilinos, contratos, cargos, pagos, gastos } from './schema'
+import { perfil, propiedades, unidades, inquilinos, contratos, cargos, pagos, gastos, lecturas, incidencias, actas, ajustes } from './schema'
 import { hoy, periodoDe, sumarMeses, venceEn } from '../lib/formato'
 
 /**
@@ -137,12 +137,14 @@ export async function pagosDeCargo(cargoId: string) {
 export type UnidadVista = {
   id: string; nombre: string; tipo: string; renta_sugerida: number; notas: string | null; propiedad_id: string
   contrato_id: string | null; inquilino_id: string | null; inquilino: string | null; renta: number | null; deuda: number
+  caracteristicas: string | null; libre_desde: string | null; medidores: string | null
 }
 export async function propiedadesConUnidades() {
   const props = await q<{ id: string; nombre: string; tipo: string; direccion: string | null; notas: string | null }>(
     `SELECT id, nombre, tipo, direccion, notas FROM ren.propiedades WHERE borrado_en IS NULL ORDER BY creado_en`)
   const unis = await q<UnidadVista>(`
-    SELECT u.id, u.nombre, u.tipo, u.renta_sugerida, u.notas, u.propiedad_id,
+    SELECT u.id, u.nombre, u.tipo, u.renta_sugerida, u.notas, u.propiedad_id, u.caracteristicas, to_char(u.libre_desde, 'YYYY-MM-DD') AS libre_desde,
+           (SELECT string_agg(DISTINCT l.servicio, ',') FROM ren.lecturas l WHERE l.unidad_id = u.id AND l.borrado_en IS NULL) AS medidores,
            k.id AS contrato_id, k.inquilino_id, i.nombre AS inquilino, k.renta,
            coalesce((SELECT sum(saldo) FROM ren.v_cargos v WHERE v.contrato_id = k.id AND v.saldo > 0 AND v.vence <= $1::date), 0)::int AS deuda
     FROM ren.unidades u
@@ -164,12 +166,17 @@ export type InquilinoVista = {
   id: string; nombre: string; documento: string | null; celular: string | null; correo: string | null; notas: string | null
   contrato_id: string | null; unidad: string | null; propiedad: string | null; renta: number | null; dia_pago: number | null
   inicio: string | null; fin: string | null; garantia: number | null; estado: string | null; deuda: number
+  incluye: string | null; mora_tipo: string | null; mora_valor: number | null; dias_gracia: number | null
+  garantia_devuelta: number | null; garantia_descuento: number | null; garantia_nota: string | null; terminado_en: string | null
+  unidad_id: string | null; direccion: string | null
 }
 export async function listaInquilinos() {
   return q<InquilinoVista>(`
     SELECT i.id, i.nombre, i.documento, i.celular, i.correo, i.notas,
            k.id AS contrato_id, u.nombre AS unidad, p.nombre AS propiedad, k.renta, k.dia_pago,
            to_char(k.inicio, 'YYYY-MM-DD') AS inicio, to_char(k.fin, 'YYYY-MM-DD') AS fin, k.garantia, k.estado,
+           k.incluye, k.mora_tipo, k.mora_valor, k.dias_gracia, k.garantia_devuelta, k.garantia_descuento, k.garantia_nota,
+           to_char(k.terminado_en, 'YYYY-MM-DD') AS terminado_en, k.unidad_id, p.direccion,
            coalesce((SELECT sum(saldo) FROM ren.v_cargos v WHERE v.inquilino_id = i.id AND v.saldo > 0 AND v.vence <= $1::date), 0)::int AS deuda
     FROM ren.inquilinos i
     LEFT JOIN LATERAL (SELECT * FROM ren.contratos k WHERE k.inquilino_id = i.id AND k.borrado_en IS NULL
@@ -181,8 +188,8 @@ export async function listaInquilinos() {
 }
 
 export async function contratosActivos() {
-  return q<{ id: string; inquilino: string; unidad: string; propiedad: string; dia_pago: number }>(`
-    SELECT k.id, i.nombre AS inquilino, u.nombre AS unidad, p.nombre AS propiedad, k.dia_pago
+  return q<{ id: string; inquilino: string; unidad: string; propiedad: string; dia_pago: number; incluye: string | null; unidad_id: string; celular: string | null }>(`
+    SELECT k.id, i.nombre AS inquilino, u.nombre AS unidad, p.nombre AS propiedad, k.dia_pago, k.incluye, k.unidad_id, i.celular
     FROM ren.contratos k JOIN ren.inquilinos i ON i.id = k.inquilino_id
     JOIN ren.unidades u ON u.id = k.unidad_id JOIN ren.propiedades p ON p.id = u.propiedad_id
     WHERE k.estado = 'activo' AND k.borrado_en IS NULL ORDER BY p.creado_en, u.creado_en`)
@@ -225,10 +232,10 @@ export async function borrarPropiedad(id: string) {
   avisar()
 }
 
-export async function guardarUnidad(d: { id?: string; propiedadId: string; nombre: string; tipo: string; rentaSugerida: number; notas?: string | null }) {
+export async function guardarUnidad(d: { id?: string; propiedadId: string; nombre: string; tipo: string; rentaSugerida: number; notas?: string | null; caracteristicas?: string | null }) {
   const { db } = await base()
-  if (d.id) await db.update(unidades).set({ nombre: d.nombre, tipo: d.tipo, rentaSugerida: d.rentaSugerida, notas: d.notas, actualizadoEn: ahora() }).where(eq(unidades.id, d.id))
-  else await db.insert(unidades).values({ propiedadId: d.propiedadId, nombre: d.nombre, tipo: d.tipo, rentaSugerida: d.rentaSugerida, notas: d.notas })
+  if (d.id) await db.update(unidades).set({ nombre: d.nombre, tipo: d.tipo, rentaSugerida: d.rentaSugerida, notas: d.notas, caracteristicas: d.caracteristicas ?? null, actualizadoEn: ahora() }).where(eq(unidades.id, d.id))
+  else await db.insert(unidades).values({ propiedadId: d.propiedadId, nombre: d.nombre, tipo: d.tipo, rentaSugerida: d.rentaSugerida, notas: d.notas, caracteristicas: d.caracteristicas ?? null, libreDesde: hoy() })
   avisar()
 }
 
@@ -244,6 +251,7 @@ export type NuevoContrato = {
   inquilino: { nombre: string; documento?: string | null; celular?: string | null; correo?: string | null; notas?: string | null }
   inquilinoId?: string
   unidadId: string; inicio: string; fin?: string | null; renta: number; garantia: number; diaPago: number; garantiaPagada?: boolean
+  incluye?: string | null; moraTipo?: string; moraValor?: number; diasGracia?: number
 }
 
 /** Registra al inquilino (o usa uno existente) con su contrato, la garantía y las rentas desde el inicio. */
@@ -260,14 +268,16 @@ export async function crearContrato(d: NuevoContrato) {
     }
     const [k] = await tx.insert(contratos).values({
       unidadId: d.unidadId, inquilinoId, inicio: d.inicio, fin: d.fin || null, renta: d.renta, garantia: d.garantia, diaPago: d.diaPago,
+      incluye: d.incluye || null, moraTipo: d.moraTipo ?? 'ninguna', moraValor: d.moraValor ?? 0, diasGracia: d.diasGracia ?? 0,
     }).returning({ id: contratos.id })
+    await tx.update(unidades).set({ libreDesde: null }).where(eq(unidades.id, d.unidadId))
     contratoId = k.id
     if (d.garantia > 0) {
       const [c] = await tx.insert(cargos).values({ contratoId, periodo: periodoDe(d.inicio), concepto: 'garantia', monto: d.garantia, vence: d.inicio }).returning({ id: cargos.id })
       if (d.garantiaPagada) await tx.insert(pagos).values({ cargoId: c.id, monto: d.garantia, fecha: d.inicio, metodo: 'efectivo', nota: 'Garantía recibida al firmar' })
     }
   })
-  await generarRentas()
+  await alDia()
   avisar()
   return contratoId
 }
@@ -278,13 +288,18 @@ export async function guardarInquilino(id: string, d: { nombre: string; document
   avisar()
 }
 
-export async function editarContrato(id: string, d: { renta: number; diaPago: number; fin?: string | null }) {
+export async function editarContrato(id: string, d: { renta: number; diaPago: number; fin?: string | null; incluye?: string | null; moraTipo?: string; moraValor?: number; diasGracia?: number }) {
   const { pg, db } = await base()
-  await db.update(contratos).set({ renta: d.renta, diaPago: d.diaPago, fin: d.fin || null, actualizadoEn: ahora() }).where(eq(contratos.id, id))
+  await db.update(contratos).set({
+    renta: d.renta, diaPago: d.diaPago, fin: d.fin || null, actualizadoEn: ahora(),
+    ...(d.incluye !== undefined ? { incluye: d.incluye || null } : {}),
+    ...(d.moraTipo !== undefined ? { moraTipo: d.moraTipo, moraValor: d.moraValor ?? 0, diasGracia: d.diasGracia ?? 0 } : {}),
+  }).where(eq(contratos.id, id))
   // Las rentas futuras y las aún sin pagos toman el nuevo monto desde este mes.
   await pg.query(`UPDATE ren.cargos c SET monto = $2, actualizado_en = now()
     WHERE c.contrato_id = $1 AND c.concepto = 'renta' AND c.borrado_en IS NULL AND c.periodo >= $3
       AND NOT EXISTS (SELECT 1 FROM ren.pagos p WHERE p.cargo_id = c.id AND p.borrado_en IS NULL)`, [id, d.renta, periodoDe(hoy())])
+  await generarMoras()
   avisar()
 }
 
@@ -292,6 +307,7 @@ export async function editarContrato(id: string, d: { renta: number; diaPago: nu
 export async function terminarContrato(id: string, fecha: string) {
   const { pg, db } = await base()
   await db.update(contratos).set({ estado: 'terminado', terminadoEn: fecha, actualizadoEn: ahora() }).where(eq(contratos.id, id))
+  await pg.query(`UPDATE ren.unidades SET libre_desde = $2 WHERE id = (SELECT unidad_id FROM ren.contratos WHERE id = $1)`, [id, fecha])
   await pg.query(`UPDATE ren.cargos c SET borrado_en = now(), actualizado_en = now()
     WHERE c.contrato_id = $1 AND c.concepto = 'renta' AND c.periodo > $2 AND c.borrado_en IS NULL
       AND NOT EXISTS (SELECT 1 FROM ren.pagos p WHERE p.cargo_id = c.id AND p.borrado_en IS NULL)`, [id, periodoDe(fecha)])
@@ -380,7 +396,7 @@ export async function borrarGasto(id: string) {
 }
 
 // ── Copia de seguridad ─────────────────────────────────────────────────────
-const TABLAS = ['perfil', 'propiedades', 'unidades', 'inquilinos', 'contratos', 'cargos', 'pagos', 'gastos'] as const
+const TABLAS = ['perfil', 'ajustes', 'propiedades', 'unidades', 'inquilinos', 'contratos', 'cargos', 'pagos', 'gastos', 'lecturas', 'incidencias', 'actas'] as const
 
 export async function exportarRespaldo() {
   const datos: Record<string, unknown[]> = {}
@@ -400,7 +416,7 @@ export async function importarRespaldo(json: unknown) {
         const cols = Object.keys(fila)
         if (!cols.length) continue
         await tx.query(`INSERT INTO ren.${t} (${cols.map((c) => `"${c.replace(/"/g, '')}"`).join(',')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')})`,
-          cols.map((c) => fila[c]))
+          cols.map((c) => (fila[c] !== null && typeof fila[c] === 'object' && !(fila[c] instanceof Date) ? JSON.stringify(fila[c]) : fila[c])))
       }
     }
   })
@@ -413,6 +429,407 @@ export async function contar() {
     (SELECT count(*) FROM ren.unidades WHERE borrado_en IS NULL)::int AS unidades,
     (SELECT count(*) FROM ren.inquilinos WHERE borrado_en IS NULL)::int AS inquilinos`)
   return r
+}
+
+
+// ══ AJUSTES ═══════════════════════════════════════════════════════════════
+export async function leerAjustes() {
+  const filas = await q<{ clave: string; valor: string }>('SELECT clave, valor FROM ren.ajustes')
+  const a = Object.fromEntries(filas.map((f) => [f.clave, f.valor]))
+  return {
+    tarifaLuz: a.tarifa_luz ? Number(a.tarifa_luz) : null, // soles por kWh
+    tarifaAgua: a.tarifa_agua ? Number(a.tarifa_agua) : null, // soles por m³
+    ruc: a.ruc ?? '',
+  }
+}
+export async function guardarAjuste(clave: string, valor: string | number | null) {
+  const { pg } = await base()
+  if (valor === null || valor === '') await pg.query('DELETE FROM ren.ajustes WHERE clave = $1', [clave])
+  else await pg.query('INSERT INTO ren.ajustes (clave, valor) VALUES ($1, $2) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor', [clave, String(valor)])
+  avisar()
+}
+
+// ══ MEDIDORES ═════════════════════════════════════════════════════════════
+export type FilaLectura = {
+  unidad_id: string; unidad: string; propiedad: string; servicio: 'luz' | 'agua'
+  contrato_id: string | null; inquilino: string | null; incluye: string | null; dia_pago: number | null
+  anterior: number | null; anterior_fecha: string | null; actual: number | null; actual_fecha: string | null; actual_monto: number | null
+}
+
+/**
+ * Medidores para tomar lecturas en un mes: cada espacio que ya tiene medidor registrado,
+ * con su última lectura anterior y, si ya se tomó, la de este mes.
+ */
+export async function medidoresDelPeriodo(periodo: string) {
+  return q<FilaLectura>(`
+    WITH m AS (SELECT DISTINCT unidad_id, servicio FROM ren.lecturas WHERE borrado_en IS NULL)
+    SELECT m.unidad_id, u.nombre AS unidad, p.nombre AS propiedad, m.servicio,
+      k.id AS contrato_id, i.nombre AS inquilino, k.incluye, k.dia_pago,
+      ant.lectura::float8 AS anterior, to_char(ant.fecha, 'YYYY-MM-DD') AS anterior_fecha,
+      act.lectura::float8 AS actual, to_char(act.fecha, 'YYYY-MM-DD') AS actual_fecha, act.monto AS actual_monto
+    FROM m
+    JOIN ren.unidades u ON u.id = m.unidad_id AND u.borrado_en IS NULL
+    JOIN ren.propiedades p ON p.id = u.propiedad_id AND p.borrado_en IS NULL
+    LEFT JOIN ren.contratos k ON k.unidad_id = u.id AND k.estado = 'activo' AND k.borrado_en IS NULL
+    LEFT JOIN ren.inquilinos i ON i.id = k.inquilino_id
+    LEFT JOIN LATERAL (SELECT lectura, fecha FROM ren.lecturas l WHERE l.unidad_id = m.unidad_id AND l.servicio = m.servicio
+      AND l.borrado_en IS NULL AND to_char(l.fecha, 'YYYY-MM') < $1 ORDER BY l.fecha DESC, l.creado_en DESC LIMIT 1) ant ON true
+    LEFT JOIN LATERAL (SELECT lectura, fecha, monto FROM ren.lecturas l WHERE l.unidad_id = m.unidad_id AND l.servicio = m.servicio
+      AND l.borrado_en IS NULL AND to_char(l.fecha, 'YYYY-MM') = $1 ORDER BY l.fecha DESC, l.creado_en DESC LIMIT 1) act ON true
+    ORDER BY p.creado_en, u.creado_en, m.servicio`, [periodo])
+}
+
+export async function historialLecturas(unidadId: string, servicio: string) {
+  return q<{ id: string; fecha: string; lectura: number; consumo: number | null; monto: number | null }>(`
+    SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha, lectura::float8 AS lectura, consumo::float8 AS consumo, monto
+    FROM ren.lecturas WHERE unidad_id = $1 AND servicio = $2 AND borrado_en IS NULL ORDER BY fecha DESC, creado_en DESC LIMIT 24`, [unidadId, servicio])
+}
+
+/** Primera lectura de un medidor (o cambio de medidor): solo marca el punto de partida, no cobra. */
+export async function lecturaInicial(d: { unidadId: string; servicio: 'luz' | 'agua'; lectura: number; fecha: string }) {
+  if (!(d.lectura >= 0)) throw new Error('Escribe la lectura que marca el medidor.')
+  const { db } = await base()
+  await db.insert(lecturas).values({ unidadId: d.unidadId, servicio: d.servicio, lectura: d.lectura, fecha: d.fecha })
+  avisar()
+}
+
+/**
+ * Registra la lectura del mes: calcula el consumo con la anterior, el monto con la tarifa,
+ * y si hay inquilino (y el servicio no va incluido en la renta) le crea el cobro.
+ */
+export async function registrarLectura(d: { unidadId: string; servicio: 'luz' | 'agua'; lectura: number; fecha: string; tarifa: number }) {
+  const periodo = periodoDe(d.fecha)
+  const [fila] = (await medidoresDelPeriodo(periodo)).filter((f) => f.unidad_id === d.unidadId && f.servicio === d.servicio)
+  if (!fila) throw new Error('Ese espacio no tiene medidor registrado.')
+  if (fila.actual != null) throw new Error(`Ya registraste la lectura de ${d.servicio} de este mes. Bórrala primero si quieres corregirla.`)
+  if (fila.anterior == null) throw new Error('Falta la lectura anterior.')
+  if (d.lectura < fila.anterior) throw new Error(`La lectura (${d.lectura}) no puede ser menor que la anterior (${fila.anterior}). Si cambiaron el medidor, regístralo como lectura inicial.`)
+  if (!(d.tarifa > 0)) throw new Error(`Escribe cuánto cuesta cada ${d.servicio === 'luz' ? 'kWh' : 'm³'}.`)
+  const consumo = Math.round((d.lectura - fila.anterior) * 100) / 100
+  const monto = Math.round(consumo * d.tarifa * 100)
+  const { db } = await base()
+  await db.transaction(async (tx) => {
+    let cargoId: string | null = null
+    const incluido = (fila.incluye ?? '').split(',').includes(d.servicio)
+    if (fila.contrato_id && !incluido && monto > 0) {
+      const unidad = d.servicio === 'luz' ? 'kWh' : 'm³'
+      const [c] = await tx.insert(cargos).values({
+        contratoId: fila.contrato_id, periodo, concepto: d.servicio, monto,
+        vence: venceServicio(periodo, fila.dia_pago ?? 1),
+        detalle: `Medidor ${fila.anterior} → ${d.lectura} = ${consumo} ${unidad} × S/ ${d.tarifa}`,
+      }).returning({ id: cargos.id })
+      cargoId = c.id
+    }
+    await tx.insert(lecturas).values({ unidadId: d.unidadId, servicio: d.servicio, lectura: d.lectura, fecha: d.fecha, consumo, tarifa: d.tarifa, monto, cargoId })
+  })
+  avisar()
+  return { consumo, monto }
+}
+
+/** Borra una lectura (y su cobro si aún no tiene pagos). */
+export async function borrarLectura(id: string) {
+  const { pg } = await base()
+  const [l] = (await pg.query<{ cargo_id: string | null }>('SELECT cargo_id FROM ren.lecturas WHERE id = $1', [id])).rows
+  if (l?.cargo_id) {
+    const r = await pg.query<{ n: number }>('SELECT count(*)::int AS n FROM ren.pagos WHERE cargo_id = $1 AND borrado_en IS NULL', [l.cargo_id])
+    if (r.rows[0].n > 0) throw new Error('El cobro de esa lectura ya tiene pagos. Anula primero el pago.')
+    await pg.query('UPDATE ren.cargos SET borrado_en = now() WHERE id = $1', [l.cargo_id])
+  }
+  await pg.query('UPDATE ren.lecturas SET borrado_en = now() WHERE id = $1', [id])
+  avisar()
+}
+
+// ══ MORAS ═════════════════════════════════════════════════════════════════
+/**
+ * Crea o actualiza la mora de cada renta atrasada, según lo acordado en el contrato:
+ *  - fija: un monto una sola vez · porcentaje: % de la renta una sola vez
+ *  - diaria: monto por cada día de atraso (sigue sumando mientras no pague la renta; tope = la renta)
+ * Si perdonaste una mora (la borraste), no se vuelve a crear.
+ */
+export async function generarMoras(fecha = hoy()) {
+  const { pg } = await base()
+  const nuevas = await pg.query(`
+    INSERT INTO ren.cargos (contrato_id, periodo, concepto, detalle, monto, vence, origen_id)
+    SELECT v.contrato_id, v.periodo, 'mora',
+      'Por pago tardío de la renta de ' || v.periodo,
+      CASE k.mora_tipo
+        WHEN 'fija' THEN k.mora_valor
+        WHEN 'porcentaje' THEN round(v.monto * k.mora_valor / 10000.0)::int
+        ELSE least(v.monto, k.mora_valor * ($1::date - (v.vence + k.dias_gracia)))
+      END,
+      $1::date, v.id
+    FROM ren.v_cargos v JOIN ren.contratos k ON k.id = v.contrato_id
+    WHERE v.concepto = 'renta' AND v.saldo > 0 AND k.mora_tipo <> 'ninguna' AND k.mora_valor > 0
+      AND v.vence + k.dias_gracia < $1::date
+      AND NOT EXISTS (SELECT 1 FROM ren.cargos m WHERE m.origen_id = v.id AND m.concepto = 'mora')`, [fecha])
+  // Las moras diarias crecen mientras la renta siga impaga (y la mora aún no tenga pagos).
+  const crecen = await pg.query(`
+    UPDATE ren.cargos m SET monto = least(v.monto, k.mora_valor * ($1::date - (v.vence + k.dias_gracia))), actualizado_en = now()
+    FROM ren.v_cargos v, ren.contratos k
+    WHERE m.origen_id = v.id AND m.concepto = 'mora' AND m.borrado_en IS NULL AND k.id = v.contrato_id
+      AND k.mora_tipo = 'diaria' AND v.saldo > 0
+      AND m.monto <> least(v.monto, k.mora_valor * ($1::date - (v.vence + k.dias_gracia)))
+      AND NOT EXISTS (SELECT 1 FROM ren.pagos p WHERE p.cargo_id = m.id AND p.borrado_en IS NULL)`, [fecha])
+  const n = (nuevas.affectedRows ?? 0) + (crecen.affectedRows ?? 0)
+  if (n > 0) avisar()
+  return n
+}
+
+/** Tareas automáticas al abrir la app: rentas del mes y moras. */
+export async function alDia(fecha = hoy()) {
+  await generarRentas(fecha)
+  await generarMoras(fecha)
+}
+
+// ══ AVISOS ════════════════════════════════════════════════════════════════
+export type Aviso = {
+  id: string; tipo: 'deuda' | 'contrato' | 'libre' | 'lectura' | 'mantenimiento' | 'garantia' | 'impuesto' | 'datos'
+  nivel: 'urgente' | 'atencion' | 'info'; titulo: string; texto: string
+  inquilinoId?: string; contratoId?: string; unidadId?: string; monto?: number
+}
+
+/** Todo lo que necesita tu atención, del más urgente al menos urgente. */
+export async function avisos(fecha = hoy()): Promise<Aviso[]> {
+  const lista: Aviso[] = []
+  const periodo = periodoDe(fecha)
+
+  // 1. Inquilinos con 2 o más rentas vencidas.
+  const atrasados = await q<{ inquilino_id: string; inquilino: string; meses: number; total: number; contrato_id: string }>(`
+    SELECT inquilino_id, inquilino, contrato_id, count(*)::int AS meses, sum(saldo)::int AS total FROM ren.v_cargos
+    WHERE concepto = 'renta' AND saldo > 0 AND vence < $1::date AND contrato_estado = 'activo'
+    GROUP BY inquilino_id, inquilino, contrato_id HAVING count(*) >= 2 ORDER BY sum(saldo) DESC`, [fecha])
+  for (const a of atrasados) lista.push({ id: `deuda-${a.contrato_id}`, tipo: 'deuda', nivel: 'urgente', inquilinoId: a.inquilino_id, contratoId: a.contrato_id, monto: a.total,
+    titulo: `${a.inquilino} debe ${a.meses} meses`, texto: `Suma ${(a.total / 100).toFixed(2)} soles. Conversa con él o ella antes de que crezca más.` })
+
+  // 2. Contratos que vencen pronto o ya vencieron.
+  const porVencer = await q<{ id: string; inquilino_id: string; inquilino: string; unidad: string; fin: string; dias: number }>(`
+    SELECT k.id, k.inquilino_id, i.nombre AS inquilino, u.nombre AS unidad, to_char(k.fin, 'YYYY-MM-DD') AS fin, (k.fin - $1::date)::int AS dias
+    FROM ren.contratos k JOIN ren.inquilinos i ON i.id = k.inquilino_id JOIN ren.unidades u ON u.id = k.unidad_id
+    WHERE k.estado = 'activo' AND k.borrado_en IS NULL AND k.fin IS NOT NULL AND k.fin - $1::date <= 60 ORDER BY k.fin`, [fecha])
+  for (const c of porVencer) lista.push({ id: `contrato-${c.id}`, tipo: 'contrato', nivel: c.dias < 0 ? 'urgente' : c.dias <= 30 ? 'atencion' : 'info', inquilinoId: c.inquilino_id, contratoId: c.id,
+    titulo: c.dias < 0 ? `El contrato de ${c.inquilino} venció hace ${-c.dias} días` : `El contrato de ${c.inquilino} vence en ${c.dias} días`,
+    texto: `${c.unidad}. Decide si lo renuevas (cambia la fecha de fin) o si termina.` })
+
+  // 3. Garantías por devolver.
+  const garantias = await q<{ id: string; inquilino_id: string; inquilino: string; garantia: number }>(`
+    SELECT k.id, k.inquilino_id, i.nombre AS inquilino, k.garantia FROM ren.contratos k JOIN ren.inquilinos i ON i.id = k.inquilino_id
+    WHERE k.estado = 'terminado' AND k.borrado_en IS NULL AND k.garantia > 0 AND k.garantia_devuelta IS NULL
+      AND EXISTS (SELECT 1 FROM ren.v_cargos v WHERE v.contrato_id = k.id AND v.concepto = 'garantia' AND v.pagado > 0)`)
+  for (const g of garantias) lista.push({ id: `garantia-${g.id}`, tipo: 'garantia', nivel: 'atencion', inquilinoId: g.inquilino_id, contratoId: g.id, monto: g.garantia,
+    titulo: `Devolver la garantía de ${g.inquilino}`, texto: 'Registra cuánto devolviste y si descontaste algo por deudas o daños.' })
+
+  // 4. Mantenimiento pendiente.
+  const pend = await q<{ urgentes: number; total: number }>(`SELECT count(*) FILTER (WHERE prioridad = 'urgente')::int AS urgentes, count(*)::int AS total
+    FROM ren.incidencias WHERE borrado_en IS NULL AND estado <> 'resuelto'`)
+  if (pend[0].total > 0) lista.push({ id: 'mantenimiento', tipo: 'mantenimiento', nivel: pend[0].urgentes ? 'urgente' : 'atencion',
+    titulo: `${pend[0].total} ${pend[0].total === 1 ? 'arreglo pendiente' : 'arreglos pendientes'}`, texto: pend[0].urgentes ? `${pend[0].urgentes} marcado como urgente.` : 'Revisa el estado en Mantenimiento.' })
+
+  // 5. Lecturas de medidor que faltan este mes (desde el día 20, o si ya pasó el mes).
+  if (Number(fecha.slice(8, 10)) >= 20) {
+    const faltan = (await medidoresDelPeriodo(periodo)).filter((m) => m.contrato_id && m.actual == null)
+    if (faltan.length) lista.push({ id: 'lecturas', tipo: 'lectura', nivel: 'atencion', titulo: `Faltan ${faltan.length} lecturas de medidor`,
+      texto: `Toma las lecturas de ${faltan.slice(0, 3).map((f) => f.unidad).join(', ')}${faltan.length > 3 ? '…' : ''} para cobrar la luz o el agua de este mes.` })
+  }
+
+  // 6. Espacios libres hace más de 15 días.
+  const libres = await q<{ id: string; nombre: string; propiedad: string; dias: number; renta: number }>(`
+    SELECT u.id, u.nombre, p.nombre AS propiedad, ($1::date - coalesce(u.libre_desde, u.creado_en::date))::int AS dias, u.renta_sugerida AS renta
+    FROM ren.unidades u JOIN ren.propiedades p ON p.id = u.propiedad_id AND p.borrado_en IS NULL
+    WHERE u.borrado_en IS NULL AND NOT EXISTS (SELECT 1 FROM ren.contratos k WHERE k.unidad_id = u.id AND k.estado = 'activo' AND k.borrado_en IS NULL)
+      AND ($1::date - coalesce(u.libre_desde, u.creado_en::date)) > 15 ORDER BY dias DESC`, [fecha])
+  for (const l of libres) lista.push({ id: `libre-${l.id}`, tipo: 'libre', nivel: 'info', unidadId: l.id,
+    titulo: `${l.nombre} lleva ${l.dias} días libre`, texto: l.renta ? `Dejas de recibir unos ${((l.renta / 30) * l.dias / 100).toFixed(0)} soles. Comparte su anuncio.` : 'Comparte su anuncio para alquilarlo pronto.' })
+
+  // 7. Impuesto del mes anterior (renta de primera categoría, 5% de lo cobrado).
+  const anterior = sumarMeses(periodo, -1)
+  const imp = await impuestoDelMes(anterior)
+  if (imp.impuesto > 0 && Number(fecha.slice(8, 10)) <= 25) lista.push({ id: `impuesto-${anterior}`, tipo: 'impuesto', nivel: 'info', monto: imp.impuesto,
+    titulo: `Impuesto de ${anterior}: unos ${(imp.impuesto / 100).toFixed(2)} soles`, texto: 'Es el 5% de las rentas que cobraste ese mes. Se paga a SUNAT este mes según tu último dígito de RUC.' })
+
+  // 8. Inquilinos sin celular (no se les puede recordar).
+  const sinCel = await q<{ n: number }>(`SELECT count(*)::int AS n FROM ren.contratos k JOIN ren.inquilinos i ON i.id = k.inquilino_id
+    WHERE k.estado = 'activo' AND k.borrado_en IS NULL AND coalesce(i.celular, '') = ''`)
+  if (sinCel[0].n > 0) lista.push({ id: 'sin-celular', tipo: 'datos', nivel: 'info', titulo: `${sinCel[0].n} inquilino${sinCel[0].n > 1 ? 's' : ''} sin celular`, texto: 'Agrégalo en su ficha para poder enviarle recordatorios por WhatsApp.' })
+
+  const orden = { urgente: 0, atencion: 1, info: 2 }
+  return lista.sort((a, b) => orden[a.nivel] - orden[b.nivel])
+}
+
+// ══ AGENDA ════════════════════════════════════════════════════════════════
+/** Cobros que vencen en los próximos días, para planificar la semana. */
+export async function agenda(dias = 14, fecha = hoy()) {
+  return q<CargoVista>(`SELECT ${COLS_CARGO} FROM ren.v_cargos WHERE saldo > 0 AND vence >= $1::date AND vence <= $1::date + $2::int
+    ORDER BY vence, inquilino`, [fecha, dias])
+}
+
+// ══ ESTADO DE CUENTA ══════════════════════════════════════════════════════
+export async function estadoDeCuenta(contratoId: string) {
+  const cargosC = await cargosDeContrato(contratoId)
+  const movs = await q<{ fecha: string; monto: number; metodo: string; concepto: string; periodo: string }>(`
+    SELECT to_char(p.fecha, 'YYYY-MM-DD') AS fecha, p.monto, p.metodo, c.concepto, c.periodo
+    FROM ren.pagos p JOIN ren.cargos c ON c.id = p.cargo_id
+    WHERE c.contrato_id = $1 AND p.borrado_en IS NULL AND c.borrado_en IS NULL ORDER BY p.fecha DESC`, [contratoId])
+  const total = cargosC.reduce((s, c) => s + c.monto, 0)
+  const pagado = cargosC.reduce((s, c) => s + c.pagado, 0)
+  return { cargos: cargosC, pagos: movs, total, pagado, saldo: total - pagado, vencido: cargosC.filter((c) => c.saldo > 0 && c.vence < hoy()).reduce((s, c) => s + c.saldo, 0) }
+}
+
+// ══ GARANTÍA ══════════════════════════════════════════════════════════════
+export async function devolverGarantia(contratoId: string, d: { devuelta: number; descuento: number; nota?: string | null; fecha: string }) {
+  const { db } = await base()
+  await db.update(contratos).set({ garantiaDevuelta: d.devuelta, garantiaDescuento: d.descuento, garantiaNota: d.nota ?? null, garantiaDevueltaEn: d.fecha, actualizadoEn: ahora() })
+    .where(eq(contratos.id, contratoId))
+  avisar()
+}
+
+/** Garantías que tienes guardadas (cobradas y aún no devueltas). */
+export async function garantiasEnCustodia() {
+  const [r] = await q<{ total: number; n: number }>(`
+    SELECT coalesce(sum(v.pagado), 0)::int AS total, count(*)::int AS n FROM ren.v_cargos v JOIN ren.contratos k ON k.id = v.contrato_id
+    WHERE v.concepto = 'garantia' AND v.pagado > 0 AND k.garantia_devuelta IS NULL`)
+  return r
+}
+
+// ══ MANTENIMIENTO ═════════════════════════════════════════════════════════
+export type IncidenciaVista = {
+  id: string; titulo: string; detalle: string | null; prioridad: string; estado: string; costo: number | null; quien_paga: string
+  creado: string; resuelto_en: string | null; unidad_id: string | null; unidad: string | null; propiedad_id: string | null; propiedad: string | null
+}
+export async function listaIncidencias() {
+  return q<IncidenciaVista>(`
+    SELECT n.id, n.titulo, n.detalle, n.prioridad, n.estado, n.costo, n.quien_paga, to_char(n.creado_en, 'YYYY-MM-DD') AS creado,
+      to_char(n.resuelto_en, 'YYYY-MM-DD') AS resuelto_en, n.unidad_id, u.nombre AS unidad, coalesce(n.propiedad_id, u.propiedad_id) AS propiedad_id, p.nombre AS propiedad
+    FROM ren.incidencias n LEFT JOIN ren.unidades u ON u.id = n.unidad_id
+    LEFT JOIN ren.propiedades p ON p.id = coalesce(n.propiedad_id, u.propiedad_id)
+    WHERE n.borrado_en IS NULL
+    ORDER BY (n.estado = 'resuelto'), CASE n.prioridad WHEN 'urgente' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, n.creado_en DESC`)
+}
+
+export async function guardarIncidencia(d: { id?: string; propiedadId?: string | null; unidadId?: string | null; titulo: string; detalle?: string | null; prioridad: string }) {
+  const { db } = await base()
+  const v = { propiedadId: d.propiedadId || null, unidadId: d.unidadId || null, titulo: d.titulo, detalle: d.detalle ?? null, prioridad: d.prioridad }
+  if (d.id) await db.update(incidencias).set({ ...v, actualizadoEn: ahora() }).where(eq(incidencias.id, d.id))
+  else await db.insert(incidencias).values(v)
+  avisar()
+}
+
+export async function cambiarEstadoIncidencia(id: string, estado: 'pendiente' | 'en_curso') {
+  const { db } = await base()
+  await db.update(incidencias).set({ estado, resueltoEn: null, actualizadoEn: ahora() }).where(eq(incidencias.id, id))
+  avisar()
+}
+
+/**
+ * Marca un arreglo como resuelto. Si costó algo:
+ *  - lo pagas tú → se anota como gasto de la propiedad
+ *  - lo paga el inquilino (lo rompió) → se le agrega como cobro
+ */
+export async function resolverIncidencia(id: string, d: { costo: number; quienPaga: 'propietario' | 'inquilino'; fecha: string }) {
+  const [n] = (await listaIncidencias()).filter((x) => x.id === id)
+  if (!n) throw new Error('No encontramos ese arreglo.')
+  const { db } = await base()
+  if (d.costo > 0 && d.quienPaga === 'inquilino') {
+    const [k] = await q<{ id: string }>(`SELECT id FROM ren.contratos WHERE unidad_id = $1 AND estado = 'activo' AND borrado_en IS NULL`, [n.unidad_id])
+    if (!k) throw new Error('Ese espacio no tiene inquilino activo para cobrarle. Elige «Lo pago yo».')
+    await agregarCargo({ contratoId: k.id, periodo: periodoDe(d.fecha), concepto: 'otro', monto: d.costo, detalle: `Arreglo: ${n.titulo}` })
+  } else if (d.costo > 0) {
+    await db.insert(gastos).values({ propiedadId: n.propiedad_id, fecha: d.fecha, concepto: n.titulo + (n.unidad ? ` (${n.unidad})` : ''), categoria: 'reparacion', monto: d.costo })
+  }
+  await db.update(incidencias).set({ estado: 'resuelto', costo: d.costo || null, quienPaga: d.quienPaga, resueltoEn: d.fecha, actualizadoEn: ahora() }).where(eq(incidencias.id, id))
+  avisar()
+}
+
+export async function borrarIncidencia(id: string) {
+  const { db } = await base()
+  await db.update(incidencias).set({ borradoEn: ahora(), actualizadoEn: ahora() }).where(eq(incidencias.id, id))
+  avisar()
+}
+
+// ══ ACTAS DE ENTREGA ══════════════════════════════════════════════════════
+export const ITEMS_ACTA = ['Puerta y chapa', 'Llaves', 'Ventanas y vidrios', 'Paredes y pintura', 'Piso', 'Instalación eléctrica', 'Focos', 'Tomacorrientes',
+  'Caño y lavadero', 'Baño (inodoro, ducha)', 'Terma', 'Medidor de luz', 'Medidor de agua']
+
+export async function actasDeContrato(contratoId: string) {
+  return q<{ id: string; tipo: string; fecha: string; items: { nombre: string; estado: 'bueno' | 'regular' | 'malo'; nota?: string }[]; notas: string | null }>(`
+    SELECT id, tipo, to_char(fecha, 'YYYY-MM-DD') AS fecha, items, notas FROM ren.actas WHERE contrato_id = $1 AND borrado_en IS NULL ORDER BY fecha`, [contratoId])
+}
+
+export async function guardarActa(d: { id?: string; contratoId: string; tipo: 'entrega' | 'devolucion'; fecha: string; items: { nombre: string; estado: 'bueno' | 'regular' | 'malo'; nota?: string }[]; notas?: string | null }) {
+  const { db } = await base()
+  if (d.id) await db.update(actas).set({ fecha: d.fecha, items: d.items, notas: d.notas ?? null, actualizadoEn: ahora() }).where(eq(actas.id, d.id))
+  else await db.insert(actas).values({ contratoId: d.contratoId, tipo: d.tipo, fecha: d.fecha, items: d.items, notas: d.notas ?? null })
+  avisar()
+}
+
+// ══ REPORTES E IMPUESTO ═══════════════════════════════════════════════════
+/** Renta de primera categoría: 5% de las rentas efectivamente cobradas en el mes (criterio de lo percibido, desde 2026). */
+export async function impuestoDelMes(periodo: string) {
+  const [r] = await q<{ base: number }>(`
+    SELECT coalesce(sum(p.monto), 0)::int AS base FROM ren.pagos p JOIN ren.cargos c ON c.id = p.cargo_id
+    WHERE p.borrado_en IS NULL AND c.concepto = 'renta' AND to_char(p.fecha, 'YYYY-MM') = $1`, [periodo])
+  return { base: r.base, impuesto: Math.round(r.base * 0.05) }
+}
+
+export type MesReporte = { periodo: string; rentas: number; servicios: number; otros: number; gastos: number; impuesto: number; neto: number }
+export async function reporteAnual(anio: number) {
+  const filas = await q<{ periodo: string; rentas: number; servicios: number; otros: number; gastos: number }>(`
+    SELECT to_char(m, 'YYYY-MM') AS periodo,
+      coalesce((SELECT sum(p.monto) FROM ren.pagos p JOIN ren.cargos c ON c.id = p.cargo_id WHERE p.borrado_en IS NULL AND date_trunc('month', p.fecha) = m AND c.concepto = 'renta'), 0)::int AS rentas,
+      coalesce((SELECT sum(p.monto) FROM ren.pagos p JOIN ren.cargos c ON c.id = p.cargo_id WHERE p.borrado_en IS NULL AND date_trunc('month', p.fecha) = m AND c.concepto IN ('agua','luz','internet')), 0)::int AS servicios,
+      coalesce((SELECT sum(p.monto) FROM ren.pagos p JOIN ren.cargos c ON c.id = p.cargo_id WHERE p.borrado_en IS NULL AND date_trunc('month', p.fecha) = m AND c.concepto IN ('mora','otro')), 0)::int AS otros,
+      coalesce((SELECT sum(monto) FROM ren.gastos WHERE borrado_en IS NULL AND date_trunc('month', fecha) = m), 0)::int AS gastos
+    FROM generate_series(make_date($1::int, 1, 1), make_date($1::int, 12, 1), interval '1 month') AS m ORDER BY m`, [anio])
+  const meses: MesReporte[] = filas.map((f) => {
+    const impuesto = Math.round(f.rentas * 0.05)
+    return { ...f, impuesto, neto: f.rentas + f.servicios + f.otros - f.gastos - impuesto }
+  })
+  const porPropiedad = await q<{ id: string; nombre: string; ingresos: number; gastos: number; espacios: number; ocupados: number }>(`
+    SELECT p.id, p.nombre,
+      coalesce((SELECT sum(pg.monto) FROM ren.pagos pg JOIN ren.cargos c ON c.id = pg.cargo_id JOIN ren.contratos k ON k.id = c.contrato_id
+        JOIN ren.unidades u ON u.id = k.unidad_id WHERE u.propiedad_id = p.id AND pg.borrado_en IS NULL AND c.concepto <> 'garantia' AND extract(year FROM pg.fecha) = $1), 0)::int AS ingresos,
+      coalesce((SELECT sum(g.monto) FROM ren.gastos g WHERE g.propiedad_id = p.id AND g.borrado_en IS NULL AND extract(year FROM g.fecha) = $1), 0)::int AS gastos,
+      (SELECT count(*) FROM ren.unidades u WHERE u.propiedad_id = p.id AND u.borrado_en IS NULL)::int AS espacios,
+      (SELECT count(*) FROM ren.unidades u WHERE u.propiedad_id = p.id AND u.borrado_en IS NULL
+        AND EXISTS (SELECT 1 FROM ren.contratos k WHERE k.unidad_id = u.id AND k.estado = 'activo' AND k.borrado_en IS NULL))::int AS ocupados
+    FROM ren.propiedades p WHERE p.borrado_en IS NULL ORDER BY p.creado_en`, [anio])
+  const morosos = await q<{ inquilino: string; total: number; meses: number; mas_antiguo: string }>(`
+    SELECT inquilino, sum(saldo)::int AS total, count(*) FILTER (WHERE concepto = 'renta')::int AS meses, to_char(min(vence), 'YYYY-MM-DD') AS mas_antiguo
+    FROM ren.v_cargos WHERE saldo > 0 AND vence < $1::date GROUP BY inquilino_id, inquilino ORDER BY sum(saldo) DESC`, [hoy()])
+  const custodia = await garantiasEnCustodia()
+  const tot = meses.reduce((a, m) => ({ rentas: a.rentas + m.rentas, servicios: a.servicios + m.servicios, otros: a.otros + m.otros, gastos: a.gastos + m.gastos, impuesto: a.impuesto + m.impuesto, neto: a.neto + m.neto }),
+    { rentas: 0, servicios: 0, otros: 0, gastos: 0, impuesto: 0, neto: 0 })
+  return { meses, totales: tot, porPropiedad, morosos, custodia }
+}
+
+/** Movimientos del año en CSV (se abre en Excel). */
+export async function csvDelAnio(anio: number) {
+  const filas = await q<{ fecha: string; tipo: string; concepto: string; detalle: string; propiedad: string; monto: number; metodo: string }>(`
+    SELECT to_char(p.fecha, 'YYYY-MM-DD') AS fecha, 'Ingreso' AS tipo, c.concepto, v.inquilino || ' · ' || v.unidad || ' · ' || c.periodo AS detalle,
+      v.propiedad, p.monto, p.metodo
+    FROM ren.pagos p JOIN ren.cargos c ON c.id = p.cargo_id JOIN ren.v_cargos v ON v.id = c.id
+    WHERE p.borrado_en IS NULL AND extract(year FROM p.fecha) = $1
+    UNION ALL
+    SELECT to_char(g.fecha, 'YYYY-MM-DD'), 'Gasto', g.categoria, g.concepto, coalesce(pr.nombre, 'General'), -g.monto, ''
+    FROM ren.gastos g LEFT JOIN ren.propiedades pr ON pr.id = g.propiedad_id WHERE g.borrado_en IS NULL AND extract(year FROM g.fecha) = $1
+    ORDER BY 1`, [anio])
+  const esc = (x: string | number) => { const t = String(x ?? ''); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
+  // Punto y coma y coma decimal: así lo abre bien Excel en español.
+  const lineas = ['Fecha;Tipo;Concepto;Detalle;Propiedad;Monto (S/);Forma de pago',
+    ...filas.map((f) => [f.fecha, f.tipo, f.concepto, f.detalle, f.propiedad, (f.monto / 100).toFixed(2).replace('.', ','), f.metodo].map(esc).join(';'))]
+  return '﻿' + lineas.join('\r\n')
+}
+
+// ══ BÚSQUEDA ══════════════════════════════════════════════════════════════
+export async function buscar(texto: string) {
+  const t = `%${texto.trim().toLowerCase()}%`
+  if (texto.trim().length < 2) return []
+  return q<{ tipo: 'inquilino' | 'espacio' | 'propiedad'; id: string; titulo: string; sub: string }>(`
+    SELECT 'inquilino' AS tipo, i.id, i.nombre AS titulo, coalesce(i.celular, '') AS sub FROM ren.inquilinos i
+      WHERE i.borrado_en IS NULL AND (lower(i.nombre) LIKE $1 OR coalesce(i.celular, '') LIKE $1 OR coalesce(i.documento, '') LIKE $1)
+    UNION ALL
+    SELECT 'espacio', u.id, u.nombre, p.nombre FROM ren.unidades u JOIN ren.propiedades p ON p.id = u.propiedad_id
+      WHERE u.borrado_en IS NULL AND p.borrado_en IS NULL AND lower(u.nombre || ' ' || p.nombre) LIKE $1
+    LIMIT 12`, [t])
 }
 
 export { sql }

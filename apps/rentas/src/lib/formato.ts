@@ -79,3 +79,20 @@ export const CATEGORIAS_GASTO: Record<string, string> = {
 
 export const iniciales = (nombre: string) =>
   nombre.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('')
+
+export const CARACTERISTICAS: Record<string, string> = {
+  amoblado: 'Amoblado', 'bano-propio': 'Baño propio', cocina: 'Cocina', 'agua-caliente': 'Agua caliente', internet: 'Internet',
+  cochera: 'Cochera', lavanderia: 'Lavandería', 'entrada-independiente': 'Entrada independiente', balcon: 'Balcón', mascotas: 'Acepta mascotas',
+}
+export const SERVICIOS_INCLUIBLES: Record<string, string> = { agua: 'Agua', luz: 'Luz', internet: 'Internet', cable: 'Cable' }
+export const MORAS: Record<string, string> = { ninguna: 'Sin mora', fija: 'Monto fijo', diaria: 'Por día de atraso', porcentaje: '% de la renta' }
+export const lista = (s: string | null | undefined) => (s ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+
+/** Describe la mora en palabras: "S/ 5.00 por día después de 3 días de gracia". */
+export function textoMora(tipo: string | null, valor: number | null, gracia: number | null) {
+  if (!tipo || tipo === 'ninguna' || !valor) return 'Sin mora'
+  const g = gracia ? ` después de ${gracia} ${gracia === 1 ? 'día' : 'días'} de gracia` : ''
+  if (tipo === 'fija') return `${soles(valor)} una vez${g}`
+  if (tipo === 'diaria') return `${soles(valor)} por día de atraso${g}`
+  return `${(valor / 100).toLocaleString('es-PE')}% de la renta${g}`
+}

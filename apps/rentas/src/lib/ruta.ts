@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 
 /** Rutas por "#": funcionan igual en la web, en el programa de escritorio y en Android. */
-export type Ruta = 'resumen' | 'cobros' | 'espacios' | 'inquilinos' | 'gastos' | 'mas'
-const RUTAS: Ruta[] = ['resumen', 'cobros', 'espacios', 'inquilinos', 'gastos', 'mas']
+export type Ruta = 'resumen' | 'avisos' | 'cobros' | 'espacios' | 'inquilinos' | 'lecturas' | 'mantenimiento' | 'gastos' | 'reportes' | 'mas'
+const RUTAS: Ruta[] = ['resumen', 'avisos', 'cobros', 'espacios', 'inquilinos', 'lecturas', 'mantenimiento', 'gastos', 'reportes', 'mas']
 
 const leer = (): Ruta => {
   const r = window.location.hash.replace(/^#\/?/, '').split('?')[0] as Ruta

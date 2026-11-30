@@ -3,12 +3,14 @@ import { motion } from 'motion/react'
 import { Orbi } from '../components/Orbi'
 import { Avatar, Boton, Chip, SelectorMes, Vacio } from '../components/ui'
 import { HojaCobro, HojaDeudor } from '../components/cobro'
-import { HojaNuevoContrato } from '../components/contrato'
+import { HojaInquilino, HojaNuevoContrato } from '../components/contrato'
+import { HojaRecordarTodos, TarjetaAviso } from '../components/extra'
 import { Icono } from '../components/iconos'
 import * as D from '../db/datos'
 import { useDatos } from '../lib/usar'
 import { ir } from '../lib/ruta'
-import { diasEntre, hoy, nombreMes, soles, solesCorto } from '../lib/formato'
+import { CONCEPTOS, diasEntre, fechaCorta, hoy, nombreMes, soles, solesCorto } from '../lib/formato'
+import type { NombreIcono } from '../components/iconos'
 import { enlaceWhatsApp, mensajeRecordatorio } from '../lib/whatsapp'
 import { abrirAfuera } from '../lib/plataforma'
 
@@ -26,6 +28,11 @@ export function Resumen({ periodo, setPeriodo }: { periodo: string; setPeriodo: 
   const [deudor, setDeudor] = useState<NonNullable<typeof deben>[number] | null>(null)
   const [cobro, setCobro] = useState<string | null>(null)
   const [nuevo, setNuevo] = useState(false)
+  const [todos, setTodos] = useState(false)
+  const [inq, setInq] = useState<string | null>(null)
+  const { datos: avisosL } = useDatos(() => D.avisos(), [])
+  const { datos: semana } = useDatos(() => D.agenda(14), [])
+  const importantes = (avisosL ?? []).filter((a) => a.nivel !== 'info')
 
   const firma = perfil?.firma || perfil?.nombre || 'tu arrendador'
   const avance = r && r.esperado ? Math.min(1, r.cobrado_periodo / r.esperado) : 0
@@ -45,8 +52,40 @@ export function Resumen({ periodo, setPeriodo }: { periodo: string; setPeriodo: 
             </h1>
           </div>
         </div>
-        <SelectorMes periodo={periodo} cambiar={setPeriodo} />
+        <div className="flex items-center gap-2">
+          <button onClick={() => ir('avisos')} className="relative grid h-12 w-12 place-items-center rounded-2xl bg-white ring-1 ring-line hover:ring-ren" aria-label={`Avisos: ${avisosL?.length ?? 0}`}>
+            <Icono n="campana" size={22} />
+            {!!avisosL?.length && <span className={`absolute -right-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs font-bold text-white ${importantes.length ? 'bg-bad' : 'bg-ren'}`}>{avisosL.length}</span>}
+          </button>
+          <SelectorMes periodo={periodo} cambiar={setPeriodo} />
+        </div>
       </header>
+
+      <nav aria-label="Acciones rápidas" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+        {([
+          ['whatsapp', 'Recordar a todos', () => setTodos(true)],
+          ['inquilinos', 'Nuevo inquilino', () => setNuevo(true)],
+          ['medidor', 'Tomar lecturas', () => ir('lecturas')],
+          ['herramienta', 'Anotar arreglo', () => ir('mantenimiento')],
+          ['reportes', 'Reportes', () => ir('reportes')],
+        ] as [NombreIcono, string, () => void][]).map(([i, t, f]) => (
+          <button key={t} onClick={f} className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-white px-4 text-[15px] font-semibold ring-1 ring-line hover:ring-ren">
+            <Icono n={i} size={18} className="text-ren" />{t}
+          </button>
+        ))}
+      </nav>
+
+      {importantes.length > 0 && (
+        <section>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="font-display text-2xl font-bold">Necesita tu atención</h2>
+            {(avisosL?.length ?? 0) > 3 && <Boton tam="sm" variante="fantasma" onClick={() => ir('avisos')}>Ver los {avisosL!.length}</Boton>}
+          </div>
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {importantes.slice(0, 3).map((a) => <li key={a.id}><TarjetaAviso a={a} accion={a.inquilinoId ? { texto: 'Ver ficha', onClick: () => setInq(a.inquilinoId!) } : { texto: 'Ver', onClick: () => ir('avisos') }} /></li>)}
+          </ul>
+        </section>
+      )}
 
       {r && (
         <section className="grid grid-cols-1 gap-3 lg:grid-cols-[1.3fr_1fr]">
@@ -108,11 +147,28 @@ export function Resumen({ periodo, setPeriodo }: { periodo: string; setPeriodo: 
         )}
       </section>
 
+      {!!semana?.length && (
+        <section className="rounded-3xl bg-white p-5 ring-1 ring-line">
+          <h2 className="mb-3 flex items-center gap-2 font-display text-xl font-bold"><Icono n="calendario" size={22} className="text-ren" />Próximos 14 días</h2>
+          <ul className="flex flex-col divide-y divide-line">
+            {semana.slice(0, 8).map((c) => (
+              <li key={c.id} className="flex items-center gap-3 py-2.5">
+                <span className="w-14 shrink-0 rounded-xl bg-ren-tint py-1 text-center text-sm font-bold text-ren-ink">{c.vence === hoy() ? 'Hoy' : fechaCorta(c.vence)}</span>
+                <span className="min-w-0 flex-1"><b className="block truncate">{c.inquilino}</b><span className="block truncate text-sm text-muted">{CONCEPTOS[c.concepto]} de {nombreMes(c.periodo)} · {c.unidad}</span></span>
+                <b className="num">{soles(c.saldo)}</b>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {hist && hist.some((h) => h.cobrado || h.gastos) && <Grafico datos={hist} />}
 
       <HojaDeudor deudor={deudor} cerrar={() => setDeudor(null)} abrirCobro={(id) => setCobro(id)} />
       <HojaCobro cargoId={cobro} cerrar={() => setCobro(null)} />
       <HojaNuevoContrato abierta={nuevo} cerrar={() => setNuevo(false)} />
+      <HojaRecordarTodos abierta={todos} cerrar={() => setTodos(false)} periodo={periodo} />
+      <HojaInquilino id={inq} cerrar={() => setInq(null)} />
     </div>
   )
 }

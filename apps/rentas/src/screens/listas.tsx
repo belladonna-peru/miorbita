@@ -3,10 +3,11 @@ import { motion } from 'motion/react'
 import { AreaTexto, Avatar, Boton, Campo, Chip, Entrada, Hoja, Monto, Pastillas, Seleccion, SelectorMes, Titulo, Vacio, useAccion, useConfirmar } from '../components/ui'
 import { EstadoCobro, HojaCobro, HojaServicios, ICONO_CONCEPTO } from '../components/cobro'
 import { HojaInquilino, HojaNuevoContrato } from '../components/contrato'
+import { Etiquetas, HojaAnuncio, diasLibre } from '../components/extra'
 import { Icono } from '../components/iconos'
 import * as D from '../db/datos'
 import { useDatos } from '../lib/usar'
-import { CATEGORIAS_GASTO, CONCEPTOS, TIPOS_PROPIEDAD, TIPOS_UNIDAD, fechaCorta, hoy, nombreMes, soles } from '../lib/formato'
+import { CARACTERISTICAS, CATEGORIAS_GASTO, CONCEPTOS, TIPOS_PROPIEDAD, TIPOS_UNIDAD, fechaCorta, hoy, lista as aLista, nombreMes, soles } from '../lib/formato'
 
 // ══ COBROS ═════════════════════════════════════════════════════════════════
 export function Cobros({ periodo, setPeriodo }: { periodo: string; setPeriodo: (p: string) => void }) {
@@ -70,7 +71,8 @@ export function Cobros({ periodo, setPeriodo }: { periodo: string; setPeriodo: (
 export function Espacios() {
   const { datos: props } = useDatos(() => D.propiedadesConUnidades(), [])
   const [prop, setProp] = useState<{ id?: string; nombre: string; tipo: string; direccion: string; notas: string } | null>(null)
-  const [uni, setUni] = useState<{ id?: string; propiedadId: string; nombre: string; tipo: string; renta: number | null; notas: string } | null>(null)
+  const [uni, setUni] = useState<{ id?: string; propiedadId: string; nombre: string; tipo: string; renta: number | null; notas: string; carac: string[] } | null>(null)
+  const [anuncio, setAnuncio] = useState<Parameters<typeof HojaAnuncio>[0]['unidad']>(null)
   const [alquilar, setAlquilar] = useState<string | null | undefined>(undefined)
   const [inq, setInq] = useState<string | null>(null)
   const { correr, ocupado } = useAccion()
@@ -100,19 +102,28 @@ export function Espacios() {
                 {p.unidades.map((u) => (
                   <motion.li key={u.id} layout className={`flex flex-col gap-2 rounded-2xl p-4 ${u.contrato_id ? (u.deuda > 0 ? 'bg-bad-tint/50 ring-1 ring-bad/20' : 'bg-paper ring-1 ring-line') : 'border-2 border-dashed border-line bg-white'}`}>
                     <div className="flex items-start gap-2">
-                      <button className="min-w-0 flex-1 text-left" onClick={() => setUni({ id: u.id, propiedadId: p.id, nombre: u.nombre, tipo: u.tipo, renta: u.renta_sugerida || null, notas: u.notas ?? '' })}>
+                      <button className="min-w-0 flex-1 text-left" onClick={() => setUni({ id: u.id, propiedadId: p.id, nombre: u.nombre, tipo: u.tipo, renta: u.renta_sugerida || null, notas: u.notas ?? '', carac: aLista(u.caracteristicas) })}>
                         <b className="block text-[16px]">{u.nombre}</b>
                         <span className="text-sm text-muted">{TIPOS_UNIDAD[u.tipo] ?? u.tipo}{u.contrato_id ? ` · ${soles(u.renta ?? 0)} al mes` : u.renta_sugerida ? ` · desde ${soles(u.renta_sugerida)}` : ''}</span>
+                        {(u.medidores || u.caracteristicas) && (
+                          <span className="mt-1 flex flex-wrap gap-1 text-[12px] text-muted">
+                            {aLista(u.medidores).map((m) => <span key={m} className="inline-flex items-center gap-0.5 rounded-full bg-black/5 px-2 py-0.5"><Icono n={m === 'luz' ? 'luz' : 'agua'} size={12} />medidor</span>)}
+                            {aLista(u.caracteristicas).slice(0, 3).map((c) => <span key={c} className="rounded-full bg-black/5 px-2 py-0.5">{CARACTERISTICAS[c] ?? c}</span>)}
+                          </span>
+                        )}
                       </button>
-                      {u.contrato_id ? (u.deuda > 0 ? <Chip tono="bad">Debe {soles(u.deuda)}</Chip> : <Chip tono="ok">Al día</Chip>) : <Chip tono="neutro">Libre</Chip>}
+                      {u.contrato_id ? (u.deuda > 0 ? <Chip tono="bad">Debe {soles(u.deuda)}</Chip> : <Chip tono="ok">Al día</Chip>) : <Chip tono={(diasLibre(u.libre_desde) ?? 0) > 15 ? 'warn' : 'neutro'}>{diasLibre(u.libre_desde) ? `Libre hace ${diasLibre(u.libre_desde)} d` : 'Libre'}</Chip>}
                     </div>
                     {u.contrato_id
                       ? <button onClick={() => setInq(u.inquilino_id)} className="flex items-center gap-2 rounded-xl bg-white p-2 text-left ring-1 ring-line hover:ring-ren"><Avatar nombre={u.inquilino ?? ''} tam={32} /><span className="truncate font-semibold">{u.inquilino}</span></button>
-                      : <Boton tam="sm" variante="suave" icono="inquilinos" onClick={() => setAlquilar(u.id)}>Alquilar</Boton>}
+                      : <div className="flex gap-2">
+                          <Boton tam="sm" variante="suave" icono="inquilinos" className="flex-1" onClick={() => setAlquilar(u.id)}>Alquilar</Boton>
+                          <Boton tam="sm" variante="fantasma" icono="compartir" onClick={() => setAnuncio({ ...u, propiedad: p.nombre, direccion: p.direccion })}>Anuncio</Boton>
+                        </div>}
                   </motion.li>
                 ))}
                 <li>
-                  <button onClick={() => setUni({ propiedadId: p.id, nombre: '', tipo: 'cuarto', renta: null, notas: '' })}
+                  <button onClick={() => setUni({ propiedadId: p.id, nombre: '', tipo: 'cuarto', renta: null, notas: '', carac: [] })}
                     className="flex h-full min-h-[104px] w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line text-muted hover:border-ren hover:text-ren-ink">
                     <Icono n="mas2" size={22} /><b className="text-[15px]">Agregar espacio</b>
                   </button>
@@ -131,7 +142,7 @@ export function Espacios() {
         {prop && (
           <div className="flex flex-col gap-5">
             <Campo etiqueta="Nombre" ayuda="Como tú la llamas: «Casa Chavín», «Edificio Los Olivos»."><Entrada value={prop.nombre} onChange={(e) => setProp({ ...prop, nombre: e.target.value })} /></Campo>
-            <Campo etiqueta="Tipo"><Pastillas etiqueta="Tipo de propiedad" opciones={TIPOS_PROPIEDAD} valor={prop.tipo as keyof typeof TIPOS_PROPIEDAD} cambiar={(v) => setProp({ ...prop, tipo: v })} /></Campo>
+            <Campo etiqueta="Tipo" grupo><Pastillas etiqueta="Tipo de propiedad" opciones={TIPOS_PROPIEDAD} valor={prop.tipo as keyof typeof TIPOS_PROPIEDAD} cambiar={(v) => setProp({ ...prop, tipo: v })} /></Campo>
             <Campo etiqueta="Dirección (opcional)"><Entrada value={prop.direccion} onChange={(e) => setProp({ ...prop, direccion: e.target.value })} /></Campo>
             <Campo etiqueta="Notas (opcional)"><AreaTexto value={prop.notas} onChange={(e) => setProp({ ...prop, notas: e.target.value })} /></Campo>
             {prop.id && <button className="self-start text-sm font-semibold text-bad underline underline-offset-4" onClick={async () => {
@@ -145,14 +156,15 @@ export function Espacios() {
       <Hoja abierta={!!uni} cerrar={() => setUni(null)} titulo={uni?.id ? 'Editar espacio' : 'Nuevo espacio'} sub="Lo que alquilas: un cuarto, un departamento, un piso o un local."
         pie={<Boton variante="secundario" tam="lg" className="w-full" cargando={ocupado} onClick={() => correr(async () => {
           if (!uni!.nombre.trim()) throw new Error('Ponle un nombre, por ejemplo «Cuarto 3» o «2.° piso».')
-          await D.guardarUnidad({ id: uni!.id, propiedadId: uni!.propiedadId, nombre: uni!.nombre.trim(), tipo: uni!.tipo, rentaSugerida: uni!.renta ?? 0, notas: uni!.notas || null }); setUni(null)
+          await D.guardarUnidad({ id: uni!.id, propiedadId: uni!.propiedadId, nombre: uni!.nombre.trim(), tipo: uni!.tipo, rentaSugerida: uni!.renta ?? 0, notas: uni!.notas || null, caracteristicas: uni!.carac.join(',') || null }); setUni(null)
         }, 'Espacio guardado')}>Guardar</Boton>}>
         {uni && (
           <div className="flex flex-col gap-5">
             <Campo etiqueta="Nombre"><Entrada value={uni.nombre} onChange={(e) => setUni({ ...uni, nombre: e.target.value })} placeholder="Ej.: Cuarto 3, Dpto. 201, Local 1" /></Campo>
-            <Campo etiqueta="Tipo"><Pastillas etiqueta="Tipo de espacio" opciones={TIPOS_UNIDAD} valor={uni.tipo as keyof typeof TIPOS_UNIDAD} cambiar={(v) => setUni({ ...uni, tipo: v })} /></Campo>
+            <Campo etiqueta="Tipo" grupo><Pastillas etiqueta="Tipo de espacio" opciones={TIPOS_UNIDAD} valor={uni.tipo as keyof typeof TIPOS_UNIDAD} cambiar={(v) => setUni({ ...uni, tipo: v })} /></Campo>
             <Campo etiqueta="Renta habitual (opcional)" ayuda="Se propone al registrar un inquilino."><Monto valor={uni.renta} cambiar={(r) => setUni({ ...uni, renta: r })} aria-label="Renta habitual" /></Campo>
-            <Campo etiqueta="Notas (opcional)"><AreaTexto value={uni.notas} onChange={(e) => setUni({ ...uni, notas: e.target.value })} placeholder="Ej.: con baño propio, medidor de luz N.° 123" /></Campo>
+            <Campo etiqueta="¿Qué tiene?" ayuda="Aparece en el anuncio cuando esté libre." grupo><Etiquetas etiqueta="Características" opciones={CARACTERISTICAS} valor={uni.carac} cambiar={(v) => setUni({ ...uni, carac: v })} /></Campo>
+            <Campo etiqueta="Notas (opcional)"><AreaTexto value={uni.notas} onChange={(e) => setUni({ ...uni, notas: e.target.value })} placeholder="Ej.: N.° de suministro de luz, tamaño, piso" /></Campo>
             {uni.id && <button className="self-start text-sm font-semibold text-bad underline underline-offset-4" onClick={async () => {
               if (await confirmar('¿Borrar este espacio?', 'Úsalo si ya no lo alquilas. El historial se conserva.', 'Borrar'))
                 if (await correr(() => D.borrarUnidad(uni.id!), 'Espacio borrado')) setUni(null)
@@ -162,6 +174,7 @@ export function Espacios() {
       </Hoja>
 
       <HojaNuevoContrato abierta={alquilar !== undefined} unidadId={alquilar} cerrar={() => setAlquilar(undefined)} />
+      <HojaAnuncio unidad={anuncio} cerrar={() => setAnuncio(null)} />
       <HojaInquilino id={inq} cerrar={() => setInq(null)} />
       {dialogo}
     </div>
@@ -263,7 +276,7 @@ export function Gastos({ periodo, setPeriodo }: { periodo: string; setPeriodo: (
         <div className="flex flex-col gap-5">
           <Campo etiqueta="¿En qué gastaste?"><Entrada value={g.concepto} onChange={(e) => setG({ ...g, concepto: e.target.value })} placeholder="Ej.: gasfitero, pintura, arbitrios" /></Campo>
           <Campo etiqueta="Monto"><Monto valor={monto} cambiar={setMonto} aria-label="Monto del gasto" /></Campo>
-          <Campo etiqueta="Tipo"><Pastillas etiqueta="Tipo de gasto" opciones={CATEGORIAS_GASTO} valor={g.categoria} cambiar={(v) => setG({ ...g, categoria: v })} /></Campo>
+          <Campo etiqueta="Tipo" grupo><Pastillas etiqueta="Tipo de gasto" opciones={CATEGORIAS_GASTO} valor={g.categoria} cambiar={(v) => setG({ ...g, categoria: v })} /></Campo>
           {!!props?.length && (
             <Campo etiqueta="¿De qué propiedad?">
               <Seleccion value={g.propiedadId} onChange={(e) => setG({ ...g, propiedadId: e.target.value })}>

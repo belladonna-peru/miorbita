@@ -26,6 +26,15 @@ const P: Record<string, string> = {
   orbita: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM3 12c0-2 4-4 9-4s9 2 9 4-4 4-9 4-9-2-9-4Z',
   imprimir: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
   alerta: 'M12 4 2.5 20h19L12 4ZM12 10v4.5M12 17.5h.01',
+  campana: 'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16ZM10 20.5a2 2 0 0 0 4 0',
+  medidor: 'M12 20a8 8 0 1 1 8-8M12 12l4-4M12 20h8',
+  herramienta: 'M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.5 2.5-2.5-.5-.5-2.5 2.5-2.5Z',
+  reportes: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  calendario: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
+  compartir: 'M8 12h8M14 8l4 4-4 4M6 5h-1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h1',
+  copiar: 'M8 8h11v12H8zM5 16V4h11',
+  estrella: 'm12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z',
+  llave: 'M14 10a4 4 0 1 1-1.2-2.8L21 15v3h-3v-2h-2v-2h-2l-1.2-1.2',
 }
 export type NombreIcono = keyof typeof P
 export function Icono({ n, size = 22, className, grueso = 1.9 }: { n: NombreIcono; size?: number; className?: string; grueso?: number }) {

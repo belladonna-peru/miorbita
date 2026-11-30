@@ -28,12 +28,22 @@ export function Boton({ variante = 'primario', icono, cargando, tam = 'md', clas
 }
 
 // ── Campos ─────────────────────────────────────────────────────────────────
-export function Campo({ etiqueta, ayuda, error, children }: { etiqueta: string; ayuda?: string; error?: string; children: ReactNode }) {
+/**
+ * Etiqueta + control. Con `grupo` (pastillas, varias opciones) no usa <label>, porque un <label>
+ * nombraría solo al primer botón y los lectores de pantalla leerían mal las opciones.
+ */
+export function Campo({ etiqueta, ayuda, error, children, grupo }: { etiqueta: string; ayuda?: string; error?: string; children: ReactNode; grupo?: boolean }) {
+  const pie = error ? <span className="text-sm font-semibold text-bad" role="alert">{error}</span> : ayuda && <span className="text-sm text-muted">{ayuda}</span>
+  if (grupo) return (
+    <div className="flex flex-col gap-1.5" role="group" aria-label={etiqueta}>
+      <span className="text-[15px] font-bold" aria-hidden>{etiqueta}</span>{children}{pie}
+    </div>
+  )
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-[15px] font-bold">{etiqueta}</span>
       {children}
-      {error ? <span className="text-sm font-semibold text-bad" role="alert">{error}</span> : ayuda && <span className="text-sm text-muted">{ayuda}</span>}
+      {pie}
     </label>
   )
 }

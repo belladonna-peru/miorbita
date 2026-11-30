@@ -7,6 +7,7 @@ import { Bienvenida, Bloqueo } from './screens/entrada'
 import { Resumen } from './screens/resumen'
 import { Cobros, Espacios, Gastos, Inquilinos } from './screens/listas'
 import { Mas } from './screens/mas'
+import { Avisos as PantallaAvisos, Lecturas, Mantenimiento, Reportes } from './screens/gestion'
 import * as D from './db/datos'
 import { abrirBase } from './db/client'
 import { useDatos } from './lib/usar'
@@ -16,17 +17,22 @@ import { URL_MIORBITA, enAndroid, enEscritorio } from './lib/plataforma'
 
 const MENU: { ruta: Ruta; texto: string; icono: NombreIcono; movil?: boolean }[] = [
   { ruta: 'resumen', texto: 'Inicio', icono: 'inicio', movil: true },
+  { ruta: 'avisos', texto: 'Avisos', icono: 'campana' },
   { ruta: 'cobros', texto: 'Cobros', icono: 'cobros', movil: true },
   { ruta: 'espacios', texto: 'Espacios', icono: 'espacios', movil: true },
   { ruta: 'inquilinos', texto: 'Inquilinos', icono: 'inquilinos', movil: true },
+  { ruta: 'lecturas', texto: 'Lecturas de medidor', icono: 'medidor' },
+  { ruta: 'mantenimiento', texto: 'Mantenimiento', icono: 'herramienta' },
   { ruta: 'gastos', texto: 'Gastos', icono: 'gastos' },
+  { ruta: 'reportes', texto: 'Reportes', icono: 'reportes' },
   { ruta: 'mas', texto: 'Más', icono: 'mas', movil: true },
 ]
+const EN_MAS: Ruta[] = ['mas', 'avisos', 'lecturas', 'mantenimiento', 'gastos', 'reportes']
 
 export default function App() {
   const [lista, setLista] = useState<'cargando' | 'ok' | Error>('cargando')
   useEffect(() => {
-    abrirBase().then(() => D.generarRentas()).then(() => setLista('ok')).catch((e) => { console.error(e); setLista(e) })
+    abrirBase().then(() => D.alDia()).then(() => setLista('ok')).catch((e) => { console.error(e); setLista(e) })
   }, [])
   if (lista === 'cargando') return <Pantalla><Orbi size={90} animo="guino" /><p className="text-muted">Abriendo tus datos…</p></Pantalla>
   if (lista instanceof Error) return (
@@ -56,10 +62,12 @@ function Puerta() {
 function Marco() {
   const ruta = useRuta()
   const [periodo, setPeriodo] = useState(periodoActual())
+  const { datos: lista } = useDatos(() => D.avisos(), [])
+  const nAvisos = (lista ?? []).filter((a) => a.nivel !== 'info').length
   // Si la app queda abierta de un día para otro (o de un mes a otro), crea las rentas nuevas.
   useEffect(() => {
-    const t = setInterval(() => { D.generarRentas() }, 60 * 60 * 1000)
-    const vis = () => document.visibilityState === 'visible' && D.generarRentas()
+    const t = setInterval(() => { D.alDia() }, 60 * 60 * 1000)
+    const vis = () => document.visibilityState === 'visible' && D.alDia()
     document.addEventListener('visibilitychange', vis)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis) }
   }, [])
@@ -71,6 +79,10 @@ function Marco() {
     inquilinos: <Inquilinos />,
     gastos: <Gastos periodo={periodo} setPeriodo={setPeriodo} />,
     mas: <Mas />,
+    avisos: <PantallaAvisos />,
+    lecturas: <Lecturas periodo={periodo} setPeriodo={setPeriodo} />,
+    mantenimiento: <Mantenimiento />,
+    reportes: <Reportes />,
   }[ruta]
 
   return (
@@ -83,12 +95,17 @@ function Marco() {
           <span className="grid h-10 w-10 place-items-center rounded-2xl bg-ren text-white"><Icono n="espacios" size={22} /></span>
           <div><b className="block font-display text-lg leading-none">Orbi Rentas</b><span className="text-xs text-muted">de MiÓrbita</span></div>
         </div>
-        {MENU.map((m) => (
+        {MENU.filter((m) => m.ruta !== 'mas').map((m) => (
           <button key={m.ruta} onClick={() => ir(m.ruta)} aria-current={ruta === m.ruta ? 'page' : undefined}
-            className={`flex h-12 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition-colors ${ruta === m.ruta ? 'bg-ren-tint text-ren-ink' : 'text-muted hover:bg-black/5 hover:text-ink'}`}>
-            <Icono n={m.icono} />{m.texto}
+            className={`flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition-colors ${ruta === m.ruta ? 'bg-ren-tint text-ren-ink' : 'text-muted hover:bg-black/5 hover:text-ink'}`}>
+            <Icono n={m.icono} /><span className="flex-1 text-left">{m.texto}</span>
+            {m.ruta === 'avisos' && !!nAvisos && <span className="grid h-6 min-w-6 place-items-center rounded-full bg-bad px-1.5 text-xs font-bold text-white">{nAvisos}</span>}
           </button>
         ))}
+        <button onClick={() => ir('mas')} aria-current={ruta === 'mas' ? 'page' : undefined}
+          className={`flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition-colors ${ruta === 'mas' ? 'bg-ren-tint text-ren-ink' : 'text-muted hover:bg-black/5 hover:text-ink'}`}>
+          <Icono n="candado" />Ajustes y respaldo
+        </button>
         <div className="mt-auto flex flex-col gap-2">
           {!enEscritorio() && !enAndroid() && (
             <a href={URL_MIORBITA} className="flex h-11 items-center gap-3 rounded-2xl px-3 text-sm font-semibold text-muted hover:bg-black/5"><Icono n="orbita" size={20} />Volver a MiÓrbita</a>
@@ -109,12 +126,13 @@ function Marco() {
       <nav className="barra-inferior fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/90 backdrop-blur lg:hidden" aria-label="Secciones">
         <ul className="mx-auto flex max-w-lg">
           {MENU.filter((m) => m.movil).map((m) => {
-            const activo = ruta === m.ruta || (m.ruta === 'mas' && ruta === 'gastos')
+            const activo = ruta === m.ruta || (m.ruta === 'mas' && EN_MAS.includes(ruta))
             return (
               <li key={m.ruta} className="flex-1">
                 <button onClick={() => ir(m.ruta)} aria-current={activo ? 'page' : undefined}
                   className={`flex h-16 w-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${activo ? 'text-ren-ink' : 'text-muted'}`}>
-                  <span className={`grid h-8 w-14 place-items-center rounded-full transition-colors ${activo ? 'bg-ren-tint' : ''}`}><Icono n={m.icono} size={22} /></span>
+                  <span className={`relative grid h-8 w-14 place-items-center rounded-full transition-colors ${activo ? 'bg-ren-tint' : ''}`}><Icono n={m.icono} size={22} />
+                    {m.ruta === 'mas' && !!nAvisos && <span className="absolute right-2 top-0 h-2.5 w-2.5 rounded-full bg-bad ring-2 ring-white" aria-label={`${nAvisos} avisos`} />}</span>
                   {m.texto}
                 </button>
               </li>

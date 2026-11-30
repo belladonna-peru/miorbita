@@ -4,7 +4,7 @@ import { Boton, Campo, Chip, Entrada, Hoja, Monto, Pastillas, Seleccion, useAcci
 import { Icono, type NombreIcono } from './iconos'
 import * as D from '../db/datos'
 import { useDatos } from '../lib/usar'
-import { CONCEPTOS, METODOS, Mayus, diasEntre, fechaCorta, fechaLarga, hoy, nombreMes, soles } from '../lib/formato'
+import { CONCEPTOS, METODOS, Mayus, diasEntre, fechaCorta, fechaLarga, hoy, lista, nombreMes, soles } from '../lib/formato'
 import { enlaceWhatsApp, mensajeRecibo, mensajeRecordatorio } from '../lib/whatsapp'
 import { abrirAfuera, enAndroid } from '../lib/plataforma'
 
@@ -111,7 +111,7 @@ export function HojaCobro({ cargoId, cerrar }: { cargoId: string | null; cerrar:
               <Campo etiqueta="¿Cuánto te pagó?" ayuda={monto && monto < c.saldo ? `Pago parcial: quedará pendiente ${soles(c.saldo - monto)}` : 'Si pagó una parte, escribe solo esa parte.'}>
                 <Monto valor={monto} cambiar={setMonto} aria-label="Monto pagado" />
               </Campo>
-              <Campo etiqueta="¿Cómo pagó?"><Pastillas etiqueta="Forma de pago" opciones={METODOS} valor={metodo} cambiar={setMetodo} /></Campo>
+              <Campo etiqueta="¿Cómo pagó?" grupo><Pastillas etiqueta="Forma de pago" opciones={METODOS} valor={metodo} cambiar={setMetodo} /></Campo>
               <Campo etiqueta="Fecha del pago"><Entrada type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} /></Campo>
             </section>
           )}
@@ -199,7 +199,9 @@ export function HojaServicios({ abierta, cerrar, periodo }: { abierta: boolean; 
   const [detalle, setDetalle] = useState('')
   const { correr, ocupado } = useAccion()
 
-  useEffect(() => { if (abierta && activos) { setElegidos(new Set(activos.map((a) => a.id))); setMontos({}); setTotal(null); setDetalle('') } }, [abierta, activos])
+  useEffect(() => { if (abierta && activos) { setMontos({}); setTotal(null); setDetalle('') } }, [abierta, activos])
+  // Por defecto entran todos, menos quienes tienen ese servicio incluido en su renta.
+  useEffect(() => { if (abierta && activos) setElegidos(new Set(activos.filter((a) => !lista(a.incluye).includes(concepto)).map((a) => a.id))) }, [abierta, activos, concepto])
   const n = elegidos.size
   const parte = total && n ? Math.floor(total / n) : 0
 
@@ -220,8 +222,8 @@ export function HojaServicios({ abierta, cerrar, periodo }: { abierta: boolean; 
       pie={<Boton variante="secundario" tam="lg" className="w-full" cargando={ocupado} onClick={guardar} disabled={!activos?.length}>Agregar cobros</Boton>}>
       {!activos?.length ? <p className="text-muted">Primero registra un inquilino con su contrato.</p> : (
         <div className="flex flex-col gap-5">
-          <Campo etiqueta="¿Qué servicio?"><Pastillas etiqueta="Servicio" opciones={{ agua: 'Agua', luz: 'Luz', internet: 'Internet', otro: 'Otro' }} valor={concepto} cambiar={setConcepto} /></Campo>
-          <Campo etiqueta="¿Cómo lo cobras?">
+          <Campo etiqueta="¿Qué servicio?" grupo><Pastillas etiqueta="Servicio" opciones={{ agua: 'Agua', luz: 'Luz', internet: 'Internet', otro: 'Otro' }} valor={concepto} cambiar={setConcepto} /></Campo>
+          <Campo etiqueta="¿Cómo lo cobras?" grupo>
             <Pastillas etiqueta="Forma de cobro" opciones={{ repartir: 'Repartir un recibo', cada: 'Monto por inquilino' }} valor={modo} cambiar={setModo} />
           </Campo>
           {modo === 'repartir' && <Campo etiqueta="Total del recibo"><Monto valor={total} cambiar={setTotal} aria-label="Total del recibo" /></Campo>}
@@ -233,7 +235,7 @@ export function HojaServicios({ abierta, cerrar, periodo }: { abierta: boolean; 
                   <input type="checkbox" className="h-6 w-6 accent-[#f97316]" checked={elegidos.has(a.id)} aria-label={a.inquilino}
                     onChange={(e) => { const s = new Set(elegidos); if (e.target.checked) s.add(a.id); else s.delete(a.id); setElegidos(s) }} />
                 )}
-                <span className="min-w-0 flex-1"><b className="block truncate">{a.inquilino}</b><span className="text-sm text-muted">{a.unidad} · {a.propiedad}</span></span>
+                <span className="min-w-0 flex-1"><b className="block truncate">{a.inquilino}</b><span className="text-sm text-muted">{a.unidad} · {a.propiedad}{lista(a.incluye).includes(concepto) ? ' · incluido en su renta' : ''}</span></span>
                 {modo === 'repartir'
                   ? <b className="num text-ren-ink">{elegidos.has(a.id) && total ? soles(parte) : '—'}</b>
                   : <div className="w-36"><Monto valor={montos[a.id] ?? null} cambiar={(m) => setMontos((x) => ({ ...x, [a.id]: m }))} aria-label={`Monto de ${a.inquilino}`} /></div>}
@@ -262,7 +264,7 @@ export function HojaCargoSuelto({ contratoId, cerrar }: { contratoId: string | n
         await D.agregarCargo({ contratoId: contratoId!, periodo, concepto, monto, detalle: detalle || null }); cerrar()
       }, 'Cobro agregado')}>Agregar</Boton>}>
       <div className="flex flex-col gap-5">
-        <Campo etiqueta="Concepto"><Pastillas etiqueta="Concepto" opciones={{ agua: 'Agua', luz: 'Luz', internet: 'Internet', otro: 'Otro' }} valor={concepto} cambiar={setConcepto} /></Campo>
+        <Campo etiqueta="Concepto" grupo><Pastillas etiqueta="Concepto" opciones={{ agua: 'Agua', luz: 'Luz', internet: 'Internet', otro: 'Otro' }} valor={concepto} cambiar={setConcepto} /></Campo>
         <Campo etiqueta="Monto"><Monto valor={monto} cambiar={setMonto} aria-label="Monto" /></Campo>
         <Campo etiqueta="Mes"><Entrada type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></Campo>
         <Campo etiqueta="Detalle (opcional)"><Entrada value={detalle} onChange={(e) => setDetalle(e.target.value)} placeholder="Ej.: cambio de chapa" maxLength={120} /></Campo>

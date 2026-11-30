@@ -15,6 +15,13 @@
       "when": 1795887263996,
       "tag": "0001_vistas",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795897277108,
+      "tag": "0002_gestion",
+      "breakpoints": true
     }
   ]
 }

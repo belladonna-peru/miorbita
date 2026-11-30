@@ -43,8 +43,16 @@ export function Mas() {
   return (
     <div>
       <Titulo titulo="Más" />
+      <h2 className="mb-3 text-[15px] font-bold text-muted">Herramientas</h2>
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <Opcion icono="campana" titulo="Avisos" texto="Deudas, contratos por vencer, lecturas y más." onClick={() => ir('avisos')} />
+        <Opcion icono="medidor" titulo="Lecturas de medidor" texto="Luz y agua por consumo, sin calculadora." onClick={() => ir('lecturas')} />
+        <Opcion icono="herramienta" titulo="Mantenimiento" texto="Arreglos pendientes y lo que costaron." onClick={() => ir('mantenimiento')} />
         <Opcion icono="gastos" titulo="Gastos" texto="Reparaciones, arbitrios, limpieza." onClick={() => ir('gastos')} />
+        <Opcion icono="reportes" titulo="Reportes e impuesto" texto="Cuánto ganas, por propiedad, y el 5% de SUNAT." onClick={() => ir('reportes')} />
+      </ul>
+      <h2 className="mb-3 mt-8 text-[15px] font-bold text-muted">Ajustes y respaldo</h2>
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Opcion icono="inquilinos" titulo="Tu perfil" texto={perfil ? `${perfil.nombre} · firma: ${perfil.firma || perfil.nombre}` : ''} onClick={() => setEditar(true)} />
         <Opcion icono="candado" titulo={perfil?.pinHash ? 'Cambiar o quitar PIN' : 'Proteger con PIN'} texto={perfil?.pinHash ? 'La app pide tu PIN al abrir.' : 'Pide 4 números al abrir la app.'} onClick={() => { setPin(''); setPinHoja(true) }} />
         <Opcion icono="respaldo" titulo="Descargar copia de seguridad" texto={enAndroid() ? 'Guárdala en Drive o envíatela por WhatsApp.' : 'Un archivo con todos tus datos.'} onClick={respaldar} />
