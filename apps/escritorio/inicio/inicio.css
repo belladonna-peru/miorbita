@@ -39,7 +39,7 @@ button.app:focus-visible { outline: 3px solid #fbbf24; outline-offset: 3px; }
 .texto b { font-size: 17px; }
 .texto span { font-size: 14px; color: #6b6b80; line-height: 1.35; }
 .pronto .texto span { color: rgb(255 255 255 / .6); }
-.abrir { background: var(--t); color: #9a3412; font-weight: 800; font-size: 14px; padding: 9px 14px; border-radius: 12px; }
+.abrir { background: var(--t); color: var(--k, #9a3412); font-weight: 800; font-size: 14px; padding: 9px 14px; border-radius: 12px; }
 .etiqueta { font-size: 12px; font-weight: 700; color: #fde68a; background: rgb(251 191 36 / .14); padding: 5px 10px; border-radius: 999px; }
 .pie { margin-top: auto; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: rgb(255 255 255 / .55); }
 #actualizacion.ok { color: #a7f3d0; } #actualizacion.nueva { color: #fde68a; font-weight: 700; }

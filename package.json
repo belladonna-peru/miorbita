@@ -13,6 +13,7 @@
     "db:generate": "npm run generate -w @miorbita/db",
     "db:migrate": "npm run migrate -w @miorbita/db",
     "rentas": "npm run dev -w @miorbita/rentas",
+    "finanzas": "npm run dev -w @miorbita/finanzas",
     "escritorio": "npm run abrir -w @miorbita/escritorio",
     "instalador": "npm run instalador -w @miorbita/escritorio"
   },

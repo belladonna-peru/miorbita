@@ -36,6 +36,7 @@ export const propiedades = ren.table('propiedades', {
   tipo: text('tipo').notNull().default('casa'), // casa | edificio | local | otro
   direccion: text('direccion'),
   notas: text('notas'),
+  pisos: integer('pisos').notNull().default(1),
 })
 
 /** Lo que se alquila: cuarto, departamento, piso o local. */
@@ -47,16 +48,29 @@ export const unidades = ren.table('unidades', {
   rentaSugerida: integer('renta_sugerida').notNull().default(0),
   notas: text('notas'),
   caracteristicas: text('caracteristicas'), // "amoblado,bano-propio,cocina" (para el anuncio)
+  piso: integer('piso'), // 1 = primer piso; null = sin piso (local, toda la casa)
+  bano: text('bano'), // propio | compartido | null
+  orden: integer('orden').notNull().default(0),
   libreDesde: date('libre_desde'), // desde cuándo está vacío (para saber cuánto deja de ganar)
 }, (t) => [index('unidades_propiedad_idx').on(t.propiedadId)])
 
 export const inquilinos = ren.table('inquilinos', {
   ...base,
   nombre: text('nombre').notNull(),
+  tipoDocumento: text('tipo_documento').notNull().default('dni'), // dni | ce | pasaporte | ruc
   documento: text('documento'),
   celular: text('celular'),
   correo: text('correo'),
   notas: text('notas'),
+  ocupacion: text('ocupacion'), // a qué se dedica
+  trabajo: text('trabajo'), // dónde trabaja o estudia
+  ocupantes: integer('ocupantes').notNull().default(1), // cuántas personas vivirán
+  mascotas: text('mascotas'),
+  procedencia: text('procedencia'), // dónde vivía antes
+  referencia: text('referencia'), // quién lo recomendó o dónde vio el anuncio
+  emergenciaNombre: text('emergencia_nombre'),
+  emergenciaRelacion: text('emergencia_relacion'),
+  emergenciaCelular: text('emergencia_celular'),
 })
 
 /** Acuerdo de alquiler: quién vive en qué espacio, cuánto paga y qué día. */

@@ -1,7 +1,7 @@
 {
   "name": "@miorbita/escritorio",
   "productName": "MiÓrbita",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "description": "MiÓrbita para Windows: tus apps sin internet.",
   "author": "MiÓrbita",
   "private": true,

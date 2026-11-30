@@ -137,29 +137,29 @@ export async function pagosDeCargo(cargoId: string) {
 export type UnidadVista = {
   id: string; nombre: string; tipo: string; renta_sugerida: number; notas: string | null; propiedad_id: string
   contrato_id: string | null; inquilino_id: string | null; inquilino: string | null; renta: number | null; deuda: number
-  caracteristicas: string | null; libre_desde: string | null; medidores: string | null
+  caracteristicas: string | null; libre_desde: string | null; medidores: string | null; piso: number | null; bano: string | null
 }
 export async function propiedadesConUnidades() {
-  const props = await q<{ id: string; nombre: string; tipo: string; direccion: string | null; notas: string | null }>(
-    `SELECT id, nombre, tipo, direccion, notas FROM ren.propiedades WHERE borrado_en IS NULL ORDER BY creado_en`)
+  const props = await q<{ id: string; nombre: string; tipo: string; direccion: string | null; notas: string | null; pisos: number }>(
+    `SELECT id, nombre, tipo, direccion, notas, pisos FROM ren.propiedades WHERE borrado_en IS NULL ORDER BY creado_en`)
   const unis = await q<UnidadVista>(`
-    SELECT u.id, u.nombre, u.tipo, u.renta_sugerida, u.notas, u.propiedad_id, u.caracteristicas, to_char(u.libre_desde, 'YYYY-MM-DD') AS libre_desde,
+    SELECT u.id, u.nombre, u.tipo, u.renta_sugerida, u.notas, u.propiedad_id, u.caracteristicas, u.piso, u.bano, to_char(u.libre_desde, 'YYYY-MM-DD') AS libre_desde,
            (SELECT string_agg(DISTINCT l.servicio, ',') FROM ren.lecturas l WHERE l.unidad_id = u.id AND l.borrado_en IS NULL) AS medidores,
            k.id AS contrato_id, k.inquilino_id, i.nombre AS inquilino, k.renta,
            coalesce((SELECT sum(saldo) FROM ren.v_cargos v WHERE v.contrato_id = k.id AND v.saldo > 0 AND v.vence <= $1::date), 0)::int AS deuda
     FROM ren.unidades u
     LEFT JOIN ren.contratos k ON k.unidad_id = u.id AND k.estado = 'activo' AND k.borrado_en IS NULL
     LEFT JOIN ren.inquilinos i ON i.id = k.inquilino_id
-    WHERE u.borrado_en IS NULL ORDER BY u.creado_en`, [hoy()])
+    WHERE u.borrado_en IS NULL ORDER BY u.piso NULLS LAST, u.orden, u.creado_en`, [hoy()])
   return props.map((p) => ({ ...p, unidades: unis.filter((u) => u.propiedad_id === p.id) }))
 }
 
 export async function unidadesLibres() {
-  return q<{ id: string; nombre: string; propiedad: string; renta_sugerida: number }>(`
-    SELECT u.id, u.nombre, p.nombre AS propiedad, u.renta_sugerida FROM ren.unidades u
+  return q<{ id: string; nombre: string; propiedad: string; renta_sugerida: number; piso: number | null; bano: string | null; tipo: string }>(`
+    SELECT u.id, u.nombre, p.nombre AS propiedad, u.renta_sugerida, u.piso, u.bano, u.tipo FROM ren.unidades u
     JOIN ren.propiedades p ON p.id = u.propiedad_id AND p.borrado_en IS NULL
     WHERE u.borrado_en IS NULL AND NOT EXISTS (SELECT 1 FROM ren.contratos k WHERE k.unidad_id = u.id AND k.estado = 'activo' AND k.borrado_en IS NULL)
-    ORDER BY p.creado_en, u.creado_en`)
+    ORDER BY p.creado_en, u.piso NULLS LAST, u.orden, u.creado_en`)
 }
 
 export type InquilinoVista = {
@@ -168,11 +168,23 @@ export type InquilinoVista = {
   inicio: string | null; fin: string | null; garantia: number | null; estado: string | null; deuda: number
   incluye: string | null; mora_tipo: string | null; mora_valor: number | null; dias_gracia: number | null
   garantia_devuelta: number | null; garantia_descuento: number | null; garantia_nota: string | null; terminado_en: string | null
-  unidad_id: string | null; direccion: string | null
+  unidad_id: string | null; direccion: string | null; piso: number | null; bano: string | null
+} & DatosPersona
+
+/** Datos de la persona (los de la ficha de inquilino). */
+export type DatosPersona = {
+  tipo_documento: string; ocupacion: string | null; trabajo: string | null; ocupantes: number; mascotas: string | null
+  procedencia: string | null; referencia: string | null; emergencia_nombre: string | null; emergencia_relacion: string | null; emergencia_celular: string | null
+}
+export type NuevaPersona = {
+  nombre: string; documento?: string | null; celular?: string | null; correo?: string | null; notas?: string | null
+  tipoDocumento?: string; ocupacion?: string | null; trabajo?: string | null; ocupantes?: number; mascotas?: string | null
+  procedencia?: string | null; referencia?: string | null; emergenciaNombre?: string | null; emergenciaRelacion?: string | null; emergenciaCelular?: string | null
 }
 export async function listaInquilinos() {
   return q<InquilinoVista>(`
-    SELECT i.id, i.nombre, i.documento, i.celular, i.correo, i.notas,
+    SELECT i.id, i.nombre, i.documento, i.celular, i.correo, i.notas, i.tipo_documento, i.ocupacion, i.trabajo, i.ocupantes, i.mascotas,
+           i.procedencia, i.referencia, i.emergencia_nombre, i.emergencia_relacion, i.emergencia_celular, u.piso, u.bano,
            k.id AS contrato_id, u.nombre AS unidad, p.nombre AS propiedad, k.renta, k.dia_pago,
            to_char(k.inicio, 'YYYY-MM-DD') AS inicio, to_char(k.fin, 'YYYY-MM-DD') AS fin, k.garantia, k.estado,
            k.incluye, k.mora_tipo, k.mora_valor, k.dias_gracia, k.garantia_devuelta, k.garantia_descuento, k.garantia_nota,
@@ -213,11 +225,45 @@ export async function historial(hasta: string, meses = 6) {
 }
 
 // ── Cambios ────────────────────────────────────────────────────────────────
-export async function guardarPropiedad(d: { id?: string; nombre: string; tipo: string; direccion?: string | null; notas?: string | null }) {
+export async function guardarPropiedad(d: { id?: string; nombre: string; tipo: string; direccion?: string | null; notas?: string | null; pisos?: number }) {
   const { db } = await base()
-  if (d.id) await db.update(propiedades).set({ nombre: d.nombre, tipo: d.tipo, direccion: d.direccion, notas: d.notas, actualizadoEn: ahora() }).where(eq(propiedades.id, d.id))
-  else await db.insert(propiedades).values({ nombre: d.nombre, tipo: d.tipo, direccion: d.direccion, notas: d.notas })
+  const pisos = Math.min(20, Math.max(1, d.pisos ?? 1))
+  if (d.id) {
+    const [{ max }] = await q<{ max: number | null }>(`SELECT max(piso)::int AS max FROM ren.unidades WHERE propiedad_id = $1 AND borrado_en IS NULL`, [d.id])
+    if (max && pisos < max) throw new Error(`Hay espacios en el ${max}.° piso. Muévelos o bórralos antes de quitar ese piso.`)
+    await db.update(propiedades).set({ nombre: d.nombre, tipo: d.tipo, direccion: d.direccion, notas: d.notas, pisos, actualizadoEn: ahora() }).where(eq(propiedades.id, d.id))
+  } else await db.insert(propiedades).values({ nombre: d.nombre, tipo: d.tipo, direccion: d.direccion, notas: d.notas, pisos })
   avisar()
+}
+
+export type EspacioNuevo = { nombre: string; tipo: string; bano?: string | null; renta: number; caracteristicas?: string | null }
+/** Crea la propiedad con sus pisos y, en cada piso, sus cuartos o departamentos, de una sola vez. */
+export async function crearPropiedadConEspacios(d: { nombre: string; tipo: string; direccion?: string | null; notas?: string | null; pisos: { espacios: EspacioNuevo[] }[] }) {
+  if (!d.nombre.trim()) throw new Error('Ponle un nombre a la propiedad, por ejemplo «Casa Chavín».')
+  const vacios = d.pisos.flatMap((p, i) => p.espacios.filter((e) => !e.nombre.trim()).map(() => i + 1))
+  if (vacios.length) throw new Error(`Falta el nombre de un espacio en el ${vacios[0]}.° piso.`)
+  const nombres = d.pisos.flatMap((p) => p.espacios.map((e) => e.nombre.trim().toLowerCase()))
+  const rep = nombres.find((n, i) => nombres.indexOf(n) !== i)
+  if (rep) throw new Error(`Hay dos espacios llamados «${rep}». Cámbiale el nombre a uno.`)
+  const { db } = await base()
+  let id = ''
+  await db.transaction(async (tx) => {
+    const [p] = await tx.insert(propiedades).values({ nombre: d.nombre.trim(), tipo: d.tipo, direccion: d.direccion || null, notas: d.notas || null, pisos: Math.max(1, d.pisos.length) })
+      .returning({ id: propiedades.id })
+    id = p.id
+    for (const [i, piso] of d.pisos.entries())
+      for (const [j, e] of piso.espacios.entries())
+        await tx.insert(unidades).values({ propiedadId: p.id, nombre: e.nombre.trim(), tipo: e.tipo, bano: e.bano ?? null, rentaSugerida: e.renta, piso: i + 1, orden: j,
+          caracteristicas: e.caracteristicas ?? null, libreDesde: hoy() })
+  })
+  avisar()
+  return id
+}
+
+/** Nombres que se proponen al agregar varios espacios a un piso: Cuarto 201, 202…  */
+export function nombresSugeridos(piso: number, tipo: string, desde: number, cantidad: number) {
+  const base = tipo === 'departamento' ? 'Dpto.' : tipo === 'local' ? 'Local' : tipo === 'cochera' ? 'Cochera' : 'Cuarto'
+  return Array.from({ length: cantidad }, (_, k) => `${base} ${piso}${String(desde + k).padStart(2, '0')}`)
 }
 
 export async function borrarPropiedad(id: string) {
@@ -232,10 +278,15 @@ export async function borrarPropiedad(id: string) {
   avisar()
 }
 
-export async function guardarUnidad(d: { id?: string; propiedadId: string; nombre: string; tipo: string; rentaSugerida: number; notas?: string | null; caracteristicas?: string | null }) {
+export async function guardarUnidad(d: { id?: string; propiedadId: string; nombre: string; tipo: string; rentaSugerida: number; notas?: string | null; caracteristicas?: string | null; piso?: number | null; bano?: string | null }) {
   const { db } = await base()
-  if (d.id) await db.update(unidades).set({ nombre: d.nombre, tipo: d.tipo, rentaSugerida: d.rentaSugerida, notas: d.notas, caracteristicas: d.caracteristicas ?? null, actualizadoEn: ahora() }).where(eq(unidades.id, d.id))
-  else await db.insert(unidades).values({ propiedadId: d.propiedadId, nombre: d.nombre, tipo: d.tipo, rentaSugerida: d.rentaSugerida, notas: d.notas, caracteristicas: d.caracteristicas ?? null, libreDesde: hoy() })
+  const v = { nombre: d.nombre, tipo: d.tipo, rentaSugerida: d.rentaSugerida, notas: d.notas, caracteristicas: d.caracteristicas ?? null, piso: d.piso ?? null, bano: d.bano ?? null }
+  if (d.id) await db.update(unidades).set({ ...v, actualizadoEn: ahora() }).where(eq(unidades.id, d.id))
+  else {
+    if (d.piso) await (await base()).pg.query(`UPDATE ren.propiedades SET pisos = greatest(pisos, $2) WHERE id = $1`, [d.propiedadId, d.piso])
+    const [{ n }] = await q<{ n: number }>(`SELECT count(*)::int AS n FROM ren.unidades WHERE propiedad_id = $1 AND piso IS NOT DISTINCT FROM $2 AND borrado_en IS NULL`, [d.propiedadId, d.piso ?? null])
+    await db.insert(unidades).values({ propiedadId: d.propiedadId, ...v, orden: n, libreDesde: hoy() })
+  }
   avisar()
 }
 
@@ -248,7 +299,7 @@ export async function borrarUnidad(id: string) {
 }
 
 export type NuevoContrato = {
-  inquilino: { nombre: string; documento?: string | null; celular?: string | null; correo?: string | null; notas?: string | null }
+  inquilino: NuevaPersona
   inquilinoId?: string
   unidadId: string; inicio: string; fin?: string | null; renta: number; garantia: number; diaPago: number; garantiaPagada?: boolean
   incluye?: string | null; moraTipo?: string; moraValor?: number; diasGracia?: number
@@ -282,7 +333,7 @@ export async function crearContrato(d: NuevoContrato) {
   return contratoId
 }
 
-export async function guardarInquilino(id: string, d: { nombre: string; documento?: string | null; celular?: string | null; correo?: string | null; notas?: string | null }) {
+export async function guardarInquilino(id: string, d: NuevaPersona) {
   const { db } = await base()
   await db.update(inquilinos).set({ ...d, actualizadoEn: ahora() }).where(eq(inquilinos.id, id))
   avisar()

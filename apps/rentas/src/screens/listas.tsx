@@ -4,10 +4,11 @@ import { AreaTexto, Avatar, Boton, Campo, Chip, Entrada, Hoja, Monto, Pastillas,
 import { EstadoCobro, HojaCobro, HojaServicios, ICONO_CONCEPTO } from '../components/cobro'
 import { HojaInquilino, HojaNuevoContrato } from '../components/contrato'
 import { Etiquetas, HojaAnuncio, diasLibre } from '../components/extra'
+import { Contador, HojaNuevaPropiedad } from '../components/propiedad'
 import { Icono } from '../components/iconos'
 import * as D from '../db/datos'
 import { useDatos } from '../lib/usar'
-import { CARACTERISTICAS, CATEGORIAS_GASTO, CONCEPTOS, TIPOS_PROPIEDAD, TIPOS_UNIDAD, fechaCorta, hoy, lista as aLista, nombreMes, soles } from '../lib/formato'
+import { BANOS, CARACTERISTICAS, CATEGORIAS_GASTO, nombrePiso, CONCEPTOS, TIPOS_PROPIEDAD, TIPOS_UNIDAD, fechaCorta, hoy, lista as aLista, nombreMes, soles } from '../lib/formato'
 
 // ══ COBROS ═════════════════════════════════════════════════════════════════
 export function Cobros({ periodo, setPeriodo }: { periodo: string; setPeriodo: (p: string) => void }) {
@@ -70,20 +71,21 @@ export function Cobros({ periodo, setPeriodo }: { periodo: string; setPeriodo: (
 // ══ ESPACIOS ═══════════════════════════════════════════════════════════════
 export function Espacios() {
   const { datos: props } = useDatos(() => D.propiedadesConUnidades(), [])
-  const [prop, setProp] = useState<{ id?: string; nombre: string; tipo: string; direccion: string; notas: string } | null>(null)
-  const [uni, setUni] = useState<{ id?: string; propiedadId: string; nombre: string; tipo: string; renta: number | null; notas: string; carac: string[] } | null>(null)
+  const [prop, setProp] = useState<{ id?: string; nombre: string; tipo: string; direccion: string; notas: string; pisos: number } | null>(null)
+  const [nuevaProp, setNuevaProp] = useState(false)
+  const [uni, setUni] = useState<{ id?: string; propiedadId: string; pisos: number; nombre: string; tipo: string; renta: number | null; notas: string; carac: string[]; piso: number | null; bano: string } | null>(null)
   const [anuncio, setAnuncio] = useState<Parameters<typeof HojaAnuncio>[0]['unidad']>(null)
   const [alquilar, setAlquilar] = useState<string | null | undefined>(undefined)
   const [inq, setInq] = useState<string | null>(null)
   const { correr, ocupado } = useAccion()
   const { confirmar, dialogo } = useConfirmar()
 
-  const nuevaProp = () => setProp({ nombre: '', tipo: 'casa', direccion: '', notas: '' })
+  const abrirNueva = () => setNuevaProp(true)
   return (
     <div>
-      <Titulo titulo="Espacios" sub="Tus propiedades y lo que alquilas en cada una." accion={<Boton variante="secundario" icono="mas2" onClick={nuevaProp}>Nueva propiedad</Boton>} />
+      <Titulo titulo="Espacios" sub="Tus propiedades y lo que alquilas en cada una." accion={<Boton variante="secundario" icono="mas2" onClick={abrirNueva}>Nueva propiedad</Boton>} />
       {props && !props.length && (
-        <Vacio icono="espacios" titulo="Agrega tu primera propiedad" texto="Una casa, un edificio o un local. Luego agregas dentro los cuartos, departamentos o locales que alquilas." accion={<Boton variante="secundario" icono="mas2" onClick={nuevaProp}>Agregar propiedad</Boton>} />
+        <Vacio icono="espacios" titulo="Agrega tu primera propiedad" texto="Una casa, un edificio o un local. Luego agregas dentro los cuartos, departamentos o locales que alquilas." accion={<Boton variante="secundario" icono="mas2" onClick={abrirNueva}>Agregar propiedad</Boton>} />
       )}
       <div className="flex flex-col gap-6">
         {props?.map((p) => {
@@ -94,17 +96,26 @@ export function Espacios() {
                 <span className="grid h-12 w-12 place-items-center rounded-2xl bg-ren text-white"><Icono n="espacios" size={24} /></span>
                 <div className="min-w-0 flex-1">
                   <h2 className="font-display text-xl font-bold">{p.nombre}</h2>
-                  <p className="text-sm text-muted">{TIPOS_PROPIEDAD[p.tipo] ?? p.tipo}{p.direccion ? ` · ${p.direccion}` : ''} · {ocupadas} de {p.unidades.length} alquilados</p>
+                  <p className="text-sm text-muted">{TIPOS_PROPIEDAD[p.tipo] ?? p.tipo}{p.pisos > 1 ? ` de ${p.pisos} pisos` : ''}{p.direccion ? ` · ${p.direccion}` : ''} · {ocupadas} de {p.unidades.length} alquilados</p>
                 </div>
-                <Boton tam="sm" variante="fantasma" icono="editar" onClick={() => setProp({ id: p.id, nombre: p.nombre, tipo: p.tipo, direccion: p.direccion ?? '', notas: p.notas ?? '' })}>Editar</Boton>
+                <Boton tam="sm" variante="fantasma" icono="editar" onClick={() => setProp({ id: p.id, nombre: p.nombre, tipo: p.tipo, direccion: p.direccion ?? '', notas: p.notas ?? '', pisos: p.pisos })}>Editar</Boton>
               </header>
-              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {p.unidades.map((u) => (
+              {grupos(p).map((g) => (
+                <div key={g.piso ?? 'sin'} className="mb-4 last:mb-0">
+                  {(p.pisos > 1 || g.piso === null) && (
+                    <h3 className="mb-2 flex items-center gap-2 text-[15px] font-bold">
+                      {g.piso ? <span className="grid h-7 w-7 place-items-center rounded-lg bg-ren-tint text-[13px] text-ren-ink">{g.piso}</span> : null}
+                      {g.piso ? nombrePiso(g.piso) : 'Otros espacios'}
+                      <span className="font-semibold text-muted">· {g.unidades.filter((u) => u.contrato_id).length} de {g.unidades.length} alquilados</span>
+                    </h3>
+                  )}
+                  <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {g.unidades.map((u) => (
                   <motion.li key={u.id} layout className={`flex flex-col gap-2 rounded-2xl p-4 ${u.contrato_id ? (u.deuda > 0 ? 'bg-bad-tint/50 ring-1 ring-bad/20' : 'bg-paper ring-1 ring-line') : 'border-2 border-dashed border-line bg-white'}`}>
                     <div className="flex items-start gap-2">
-                      <button className="min-w-0 flex-1 text-left" onClick={() => setUni({ id: u.id, propiedadId: p.id, nombre: u.nombre, tipo: u.tipo, renta: u.renta_sugerida || null, notas: u.notas ?? '', carac: aLista(u.caracteristicas) })}>
+                      <button className="min-w-0 flex-1 text-left" onClick={() => setUni({ id: u.id, propiedadId: p.id, nombre: u.nombre, tipo: u.tipo, renta: u.renta_sugerida || null, notas: u.notas ?? '', carac: aLista(u.caracteristicas), piso: u.piso, bano: u.bano ?? '', pisos: p.pisos })}>
                         <b className="block text-[16px]">{u.nombre}</b>
-                        <span className="text-sm text-muted">{TIPOS_UNIDAD[u.tipo] ?? u.tipo}{u.contrato_id ? ` · ${soles(u.renta ?? 0)} al mes` : u.renta_sugerida ? ` · desde ${soles(u.renta_sugerida)}` : ''}</span>
+                        <span className="text-sm text-muted">{TIPOS_UNIDAD[u.tipo] ?? u.tipo}{u.bano ? ` · ${BANOS[u.bano].toLowerCase()}` : ''}{u.contrato_id ? ` · ${soles(u.renta ?? 0)} al mes` : u.renta_sugerida ? ` · desde ${soles(u.renta_sugerida)}` : ''}</span>
                         {(u.medidores || u.caracteristicas) && (
                           <span className="mt-1 flex flex-wrap gap-1 text-[12px] text-muted">
                             {aLista(u.medidores).map((m) => <span key={m} className="inline-flex items-center gap-0.5 rounded-full bg-black/5 px-2 py-0.5"><Icono n={m === 'luz' ? 'luz' : 'agua'} size={12} />medidor</span>)}
@@ -121,14 +132,19 @@ export function Espacios() {
                           <Boton tam="sm" variante="fantasma" icono="compartir" onClick={() => setAnuncio({ ...u, propiedad: p.nombre, direccion: p.direccion })}>Anuncio</Boton>
                         </div>}
                   </motion.li>
-                ))}
-                <li>
-                  <button onClick={() => setUni({ propiedadId: p.id, nombre: '', tipo: 'cuarto', renta: null, notas: '', carac: [] })}
-                    className="flex h-full min-h-[104px] w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line text-muted hover:border-ren hover:text-ren-ink">
-                    <Icono n="mas2" size={22} /><b className="text-[15px]">Agregar espacio</b>
-                  </button>
-                </li>
-              </ul>
+                    ))}
+                    {g.piso !== null && (
+                      <li>
+                        <button onClick={() => setUni({ propiedadId: p.id, pisos: p.pisos, nombre: D.nombresSugeridos(g.piso!, 'cuarto', g.unidades.length + 1, 1)[0], tipo: 'cuarto', renta: null, notas: '', carac: [], piso: g.piso, bano: 'compartido' })}
+                          className="flex h-full min-h-[104px] w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line text-muted hover:border-ren hover:text-ren-ink">
+                          <Icono n="mas2" size={22} /><b className="text-[15px]">Agregar en {p.pisos > 1 ? nombrePiso(g.piso).toLowerCase() : 'esta propiedad'}</b>
+                        </button>
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              ))}
+              {p.unidades.length > 0 && <Boton tam="sm" variante="fantasma" icono="mas2" className="mt-1" onClick={() => setProp({ id: p.id, nombre: p.nombre, tipo: p.tipo, direccion: p.direccion ?? '', notas: p.notas ?? '', pisos: p.pisos + 1 })}>Agregar un piso</Boton>}
             </section>
           )
         })}
@@ -144,6 +160,7 @@ export function Espacios() {
             <Campo etiqueta="Nombre" ayuda="Como tú la llamas: «Casa Chavín», «Edificio Los Olivos»."><Entrada value={prop.nombre} onChange={(e) => setProp({ ...prop, nombre: e.target.value })} /></Campo>
             <Campo etiqueta="Tipo" grupo><Pastillas etiqueta="Tipo de propiedad" opciones={TIPOS_PROPIEDAD} valor={prop.tipo as keyof typeof TIPOS_PROPIEDAD} cambiar={(v) => setProp({ ...prop, tipo: v })} /></Campo>
             <Campo etiqueta="Dirección (opcional)"><Entrada value={prop.direccion} onChange={(e) => setProp({ ...prop, direccion: e.target.value })} /></Campo>
+            <Campo etiqueta="¿Cuántos pisos tiene?" grupo><Contador valor={prop.pisos} cambiar={(n) => setProp({ ...prop, pisos: n })} etiqueta="Pisos" /></Campo>
             <Campo etiqueta="Notas (opcional)"><AreaTexto value={prop.notas} onChange={(e) => setProp({ ...prop, notas: e.target.value })} /></Campo>
             {prop.id && <button className="self-start text-sm font-semibold text-bad underline underline-offset-4" onClick={async () => {
               if (await confirmar('¿Borrar esta propiedad?', 'Se quitarán también sus espacios. El historial de cobros pasados se conserva.', 'Borrar'))
@@ -156,15 +173,22 @@ export function Espacios() {
       <Hoja abierta={!!uni} cerrar={() => setUni(null)} titulo={uni?.id ? 'Editar espacio' : 'Nuevo espacio'} sub="Lo que alquilas: un cuarto, un departamento, un piso o un local."
         pie={<Boton variante="secundario" tam="lg" className="w-full" cargando={ocupado} onClick={() => correr(async () => {
           if (!uni!.nombre.trim()) throw new Error('Ponle un nombre, por ejemplo «Cuarto 3» o «2.° piso».')
-          await D.guardarUnidad({ id: uni!.id, propiedadId: uni!.propiedadId, nombre: uni!.nombre.trim(), tipo: uni!.tipo, rentaSugerida: uni!.renta ?? 0, notas: uni!.notas || null, caracteristicas: uni!.carac.join(',') || null }); setUni(null)
+          await D.guardarUnidad({ id: uni!.id, propiedadId: uni!.propiedadId, nombre: uni!.nombre.trim(), tipo: uni!.tipo, rentaSugerida: uni!.renta ?? 0, notas: uni!.notas || null, caracteristicas: uni!.carac.join(',') || null, piso: uni!.piso, bano: uni!.bano || null }); setUni(null)
         }, 'Espacio guardado')}>Guardar</Boton>}>
         {uni && (
           <div className="flex flex-col gap-5">
             <Campo etiqueta="Nombre"><Entrada value={uni.nombre} onChange={(e) => setUni({ ...uni, nombre: e.target.value })} placeholder="Ej.: Cuarto 3, Dpto. 201, Local 1" /></Campo>
             <Campo etiqueta="Tipo" grupo><Pastillas etiqueta="Tipo de espacio" opciones={TIPOS_UNIDAD} valor={uni.tipo as keyof typeof TIPOS_UNIDAD} cambiar={(v) => setUni({ ...uni, tipo: v })} /></Campo>
+            <Campo etiqueta="¿En qué piso está?" grupo>
+              <Pastillas etiqueta="Piso" valor={uni.piso ? String(uni.piso) : '0'} cambiar={(v) => setUni({ ...uni, piso: Number(v) || null })}
+                opciones={{ ...Object.fromEntries(Array.from({ length: Math.max(uni.pisos, uni.piso ?? 1) }, (_, k) => [String(k + 1), nombrePiso(k + 1)])), '0': 'Sin piso' }} />
+            </Campo>
+            <Campo etiqueta="Baño" grupo>
+              <Pastillas etiqueta="Baño" valor={uni.bano} cambiar={(v) => setUni({ ...uni, bano: v })} opciones={{ propio: BANOS.propio, compartido: BANOS.compartido, '': 'No aplica' }} />
+            </Campo>
             <Campo etiqueta="Renta habitual (opcional)" ayuda="Se propone al registrar un inquilino."><Monto valor={uni.renta} cambiar={(r) => setUni({ ...uni, renta: r })} aria-label="Renta habitual" /></Campo>
             <Campo etiqueta="¿Qué tiene?" ayuda="Aparece en el anuncio cuando esté libre." grupo><Etiquetas etiqueta="Características" opciones={CARACTERISTICAS} valor={uni.carac} cambiar={(v) => setUni({ ...uni, carac: v })} /></Campo>
-            <Campo etiqueta="Notas (opcional)"><AreaTexto value={uni.notas} onChange={(e) => setUni({ ...uni, notas: e.target.value })} placeholder="Ej.: N.° de suministro de luz, tamaño, piso" /></Campo>
+            <Campo etiqueta="Notas (opcional)"><AreaTexto value={uni.notas} onChange={(e) => setUni({ ...uni, notas: e.target.value })} placeholder="Ej.: N.° de suministro de luz, tamaño, ventana a la calle" /></Campo>
             {uni.id && <button className="self-start text-sm font-semibold text-bad underline underline-offset-4" onClick={async () => {
               if (await confirmar('¿Borrar este espacio?', 'Úsalo si ya no lo alquilas. El historial se conserva.', 'Borrar'))
                 if (await correr(() => D.borrarUnidad(uni.id!), 'Espacio borrado')) setUni(null)
@@ -173,12 +197,21 @@ export function Espacios() {
         )}
       </Hoja>
 
+      <HojaNuevaPropiedad abierta={nuevaProp} cerrar={() => setNuevaProp(false)} />
       <HojaNuevoContrato abierta={alquilar !== undefined} unidadId={alquilar} cerrar={() => setAlquilar(undefined)} />
       <HojaAnuncio unidad={anuncio} cerrar={() => setAnuncio(null)} />
       <HojaInquilino id={inq} cerrar={() => setInq(null)} />
       {dialogo}
     </div>
   )
+}
+
+/** Espacios de una propiedad agrupados por piso (los sin piso, al final). */
+function grupos(p: { pisos: number; unidades: D.UnidadVista[] }) {
+  const g: { piso: number | null; unidades: D.UnidadVista[] }[] = Array.from({ length: p.pisos }, (_, i) => ({ piso: i + 1, unidades: p.unidades.filter((u) => u.piso === i + 1) }))
+  const sinPiso = p.unidades.filter((u) => !u.piso || u.piso > p.pisos)
+  if (sinPiso.length) g.push({ piso: null, unidades: sinPiso })
+  return g
 }
 
 // ══ INQUILINOS ═════════════════════════════════════════════════════════════

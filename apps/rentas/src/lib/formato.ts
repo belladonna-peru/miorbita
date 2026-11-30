@@ -68,8 +68,13 @@ export const METODOS: Record<string, string> = {
   efectivo: 'Efectivo', yape: 'Yape', plin: 'Plin', transferencia: 'Transferencia', otro: 'Otro',
 }
 export const TIPOS_UNIDAD: Record<string, string> = {
-  cuarto: 'Cuarto', departamento: 'Departamento', piso: 'Piso', local: 'Local', otro: 'Otro',
+  cuarto: 'Cuarto', departamento: 'Departamento', piso: 'Piso entero', local: 'Local', cochera: 'Cochera', otro: 'Otro',
 }
+export const BANOS: Record<string, string> = { propio: 'Baño propio', compartido: 'Baño compartido' }
+export const nombrePiso = (n: number | null | undefined) => (n ? `Piso ${n}` : 'Sin piso')
+/** "Cuarto 201 · Piso 2 · baño propio" */
+export const detalleEspacio = (u: { piso?: number | null; bano?: string | null }) =>
+  [u.piso ? nombrePiso(u.piso) : null, u.bano ? BANOS[u.bano].toLowerCase() : null].filter(Boolean).join(' · ')
 export const TIPOS_PROPIEDAD: Record<string, string> = {
   casa: 'Casa', edificio: 'Edificio', local: 'Local comercial', otro: 'Otro',
 }
@@ -81,7 +86,7 @@ export const iniciales = (nombre: string) =>
   nombre.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('')
 
 export const CARACTERISTICAS: Record<string, string> = {
-  amoblado: 'Amoblado', 'bano-propio': 'Baño propio', cocina: 'Cocina', 'agua-caliente': 'Agua caliente', internet: 'Internet',
+  amoblado: 'Amoblado', cocina: 'Cocina', 'agua-caliente': 'Agua caliente', internet: 'Internet',
   cochera: 'Cochera', lavanderia: 'Lavandería', 'entrada-independiente': 'Entrada independiente', balcon: 'Balcón', mascotas: 'Acepta mascotas',
 }
 export const SERVICIOS_INCLUIBLES: Record<string, string> = { agua: 'Agua', luz: 'Luz', internet: 'Internet', cable: 'Cable' }
@@ -96,3 +101,5 @@ export function textoMora(tipo: string | null, valor: number | null, gracia: num
   if (tipo === 'diaria') return `${soles(valor)} por día de atraso${g}`
   return `${(valor / 100).toLocaleString('es-PE')}% de la renta${g}`
 }
+
+export const TIPOS_DOCUMENTO: Record<string, string> = { dni: 'DNI', ce: 'Carné de extranjería', pasaporte: 'Pasaporte', ruc: 'RUC' }

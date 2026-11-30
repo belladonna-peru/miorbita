@@ -29,16 +29,25 @@ Cada app nueva tendrá su propio esquema en la base (`fin`, `ren`, `com`, `fam`)
 | App | Carpeta | En tu PC | Datos |
 |---|---|---|---|
 | MiÓrbita (portada, cuenta, inicio) | `apps/web` | http://localhost:3000 | PostgreSQL (pgAdmin) |
+| Orbi Finanzas | `apps/finanzas` | http://localhost:3001 | En el propio equipo (PGlite), funciona sin internet |
 | Orbi Rentas | `apps/rentas` | http://localhost:3002 | En el propio equipo (PGlite), funciona sin internet |
+| Piezas compartidas | `packages/ui` | — | Botones, hojas, íconos, Orbi, formatos de soles y fechas |
 | Programa de escritorio | `apps/escritorio` | `npm run escritorio` | Cada app guarda en `AppData\Roaming\MiOrbita` |
 
-`npm run dev` levanta la web y Rentas a la vez. Solo Rentas: `npm run rentas`.
+`npm run dev` levanta la web, Finanzas y Rentas a la vez. Solo una: `npm run finanzas` o `npm run rentas`.
 
 ### Orbi Rentas
 - Vite + React + Tailwind. Su base de datos es **PGlite** (PostgreSQL dentro de la app), con el esquema `ren` y migraciones en `apps/rentas/migrations` que se aplican solas al abrir.
 - Los datos viven en el equipo (no en pgAdmin) para que funcione sin internet. Cuando sincronicemos, el mismo esquema `ren` irá al servidor.
 - Pruebas de la lógica de cobros: `npm test -w @miorbita/rentas`.
 - Si cambias `apps/rentas/src/db/schema.ts`: `npm run db:generate -w @miorbita/rentas`.
+
+### Orbi Finanzas
+- Mismo armado que Rentas, con el esquema `fin` (migraciones en `apps/finanzas/migrations`).
+- Anotar en 3 segundos: botón **+** (o tecla **N** en la PC). Entiende frases como «gasté 12 en menú con Yape» o «me pagaron 2500 de sueldo», escritas o dictadas (el dictado usa el reconocimiento de voz del navegador/Android; en el programa de escritorio se escribe).
+- Cuentas por persona (tú y tu pareja), tarjetas con día de corte y pago, préstamos con cuotas y recordatorio por WhatsApp, metas, presupuesto por categoría, pagos fijos, y «¿Cómo te fue?» con consejos del mes.
+- Pruebas: `npm test -w @miorbita/finanzas`. Si cambias el esquema: `npm run db:generate -w @miorbita/finanzas`.
+- Android: igual que Rentas, cambiando `rentas` por `finanzas`.
 
 ### Programa de escritorio (Windows)
 - `npm run escritorio` lo abre para probar.
@@ -137,5 +146,6 @@ Sin dominio verificado, Resend solo deja enviar correos a tu propio correo: sirv
 ## Lo que sigue
 - Entrar con WhatsApp (requiere verificar la empresa en Meta).
 - Pasarela de pagos para los planes (las pruebas de 14 días ya quedan registradas).
-- Las apps en sí, empezando por la primera que decidamos, cada una con su esquema y sus pantallas.
+- Orbi Comercio y Orbi Familia, cada una con su esquema y sus pantallas.
+- Sincronizar entre equipos (celular ↔ PC) cuando subamos a la nube.
 - Textos legales definitivos (Ley 29733), Libro de Reclamaciones y RUC.

@@ -14,6 +14,7 @@ const { pathToFileURL } = require('node:url')
 const ESQUEMA = 'miorbita'
 const APPS = {
   rentas: { titulo: 'Orbi Rentas', ancho: 1280, alto: 840, color: '#fffaf5' },
+  finanzas: { titulo: 'Orbi Finanzas', ancho: 1280, alto: 840, color: '#f7fbf8' },
 }
 
 // Carpeta fija para los datos (C:\\Users\\<tú>\\AppData\\Roaming\\MiOrbita). No cambia entre versiones,

@@ -3,7 +3,7 @@ import { AreaTexto, Avatar, Boton, Campo, Chip, Entrada, Hoja, Monto, useAccion,
 import { Icono, type NombreIcono } from './iconos'
 import * as D from '../db/datos'
 import { useDatos } from '../lib/usar'
-import { CARACTERISTICAS, CONCEPTOS, METODOS, TIPOS_UNIDAD, diasEntre, fechaCorta, fechaLarga, hoy, lista, nombreMes, soles } from '../lib/formato'
+import { BANOS, CARACTERISTICAS, CONCEPTOS, nombrePiso, METODOS, TIPOS_UNIDAD, diasEntre, fechaCorta, fechaLarga, hoy, lista, nombreMes, soles } from '../lib/formato'
 import { enlaceWhatsApp, mensajeRecordatorio } from '../lib/whatsapp'
 import { abrirAfuera } from '../lib/plataforma'
 
@@ -66,11 +66,11 @@ export function HojaRecordarTodos({ abierta, cerrar, periodo }: { abierta: boole
 }
 
 // ── Anuncio de espacio libre ───────────────────────────────────────────────
-export function textoAnuncio(u: { nombre: string; tipo: string; renta: number; caracteristicas: string | null; direccion: string | null; propiedad: string }, celular?: string | null) {
-  const extras = lista(u.caracteristicas).map((c) => CARACTERISTICAS[c] ?? c)
+export function textoAnuncio(u: { nombre: string; tipo: string; renta: number; caracteristicas: string | null; direccion: string | null; propiedad: string; piso?: number | null; bano?: string | null }, celular?: string | null) {
+  const extras = [u.bano ? BANOS[u.bano] : null, ...lista(u.caracteristicas).map((c) => CARACTERISTICAS[c] ?? c)].filter(Boolean)
   return [
     `🏠 *SE ALQUILA ${(TIPOS_UNIDAD[u.tipo] ?? u.tipo).toUpperCase()}*`,
-    `${u.nombre} · ${u.propiedad}`,
+    `${u.nombre} · ${u.propiedad}${u.piso ? ` · ${nombrePiso(u.piso).toLowerCase()}` : ''}`,
     u.direccion ? `📍 ${u.direccion}` : '',
     u.renta ? `💰 ${soles(u.renta)} al mes` : '',
     extras.length ? `✅ ${extras.join(' · ')}` : '',
@@ -84,7 +84,7 @@ export function HojaAnuncio({ unidad, cerrar }: { unidad: (D.UnidadVista & { pro
   const [texto, setTexto] = useState('')
   const avisar = useAviso()
   useEffect(() => {
-    if (unidad) setTexto(textoAnuncio({ nombre: unidad.nombre, tipo: unidad.tipo, renta: unidad.renta_sugerida, caracteristicas: unidad.caracteristicas, direccion: unidad.direccion, propiedad: unidad.propiedad }, perfil?.celular))
+    if (unidad) setTexto(textoAnuncio({ nombre: unidad.nombre, tipo: unidad.tipo, renta: unidad.renta_sugerida, caracteristicas: unidad.caracteristicas, direccion: unidad.direccion, propiedad: unidad.propiedad, piso: unidad.piso, bano: unidad.bano }, perfil?.celular))
   }, [unidad, perfil])
   return (
     <Hoja abierta={!!unidad} cerrar={cerrar} titulo="Anuncio listo para compartir" sub="Edítalo si quieres y compártelo en WhatsApp, Facebook o Marketplace."

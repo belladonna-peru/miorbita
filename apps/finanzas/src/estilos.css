@@ -1,0 +1,28 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+@import "tailwindcss";
+@import "@miorbita/ui/base.css";
+@source "../../../packages/ui/src";
+
+/* Color de Orbi Finanzas */
+@theme {
+  --color-paper: #f7fbf8;
+  --color-line: #e3eee8;
+  --color-app: #10b981;
+  --color-app-deep: #047857;
+  --color-app-ink: #065f46;
+  --color-app-tint: #e8fbf2;
+}
+
+.calido {
+  background:
+    radial-gradient(60% 80% at 0% 0%, #d1fae5 0%, transparent 60%),
+    radial-gradient(50% 70% at 100% 10%, #e0e7ff 0%, transparent 60%),
+    var(--color-paper);
+}
+.hero-fin {
+  background:
+    radial-gradient(70% 90% at 100% 0%, #6ee7b7 0%, transparent 55%),
+    radial-gradient(60% 80% at 0% 100%, #064e3b 0%, transparent 60%),
+    linear-gradient(135deg, #10b981, #047857);
+}

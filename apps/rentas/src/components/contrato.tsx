@@ -3,13 +3,87 @@ import { AreaTexto, Avatar, Boton, Campo, Chip, Entrada, Hoja, Interruptor, Mont
 import { Etiquetas, EstadoCuentaDoc, HojaActa, HojaGarantia, textoEstadoCuenta } from './extra'
 import { EstadoCobro, HojaCargoSuelto, HojaCobro, ICONO_CONCEPTO, useImprimir } from './cobro'
 import { Icono } from './iconos'
+import { Contador } from './propiedad'
 import * as D from '../db/datos'
 import { useDatos } from '../lib/usar'
-import { CONCEPTOS, MORAS, SERVICIOS_INCLUIBLES, fechaLarga, hoy, lista as aLista, nombreMes, soles, textoMora } from '../lib/formato'
+import { BANOS, CONCEPTOS, MORAS, SERVICIOS_INCLUIBLES, TIPOS_DOCUMENTO, detalleEspacio, nombrePiso, fechaLarga, hoy, lista as aLista, nombreMes, soles, textoMora } from '../lib/formato'
 import { enlaceWhatsApp, mensajeRecordatorio } from '../lib/whatsapp'
 import { abrirAfuera } from '../lib/plataforma'
 
 const DIA = (f: string) => Number(f.slice(8, 10)) || 1
+
+// ── Ficha de la persona ────────────────────────────────────────────────────
+export type Persona = {
+  nombre: string; tipoDocumento: string; documento: string; celular: string; correo: string; notas: string
+  ocupacion: string; trabajo: string; ocupantes: number; mascotas: string; procedencia: string; referencia: string
+  emergenciaNombre: string; emergenciaRelacion: string; emergenciaCelular: string
+}
+export const personaVacia = (): Persona => ({ nombre: '', tipoDocumento: 'dni', documento: '', celular: '', correo: '', notas: '', ocupacion: '', trabajo: '',
+  ocupantes: 1, mascotas: '', procedencia: '', referencia: '', emergenciaNombre: '', emergenciaRelacion: '', emergenciaCelular: '' })
+const personaDe = (i: D.InquilinoVista): Persona => ({ nombre: i.nombre, tipoDocumento: i.tipo_documento || 'dni', documento: i.documento ?? '', celular: i.celular ?? '',
+  correo: i.correo ?? '', notas: i.notas ?? '', ocupacion: i.ocupacion ?? '', trabajo: i.trabajo ?? '', ocupantes: i.ocupantes || 1, mascotas: i.mascotas ?? '',
+  procedencia: i.procedencia ?? '', referencia: i.referencia ?? '', emergenciaNombre: i.emergencia_nombre ?? '', emergenciaRelacion: i.emergencia_relacion ?? '', emergenciaCelular: i.emergencia_celular ?? '' })
+const nulo = (s: string) => s.trim() || null
+export const aGuardar = (p: Persona): D.NuevaPersona => ({
+  nombre: p.nombre.trim(), tipoDocumento: p.tipoDocumento, documento: nulo(p.documento.toUpperCase()), celular: nulo(p.celular), correo: nulo(p.correo), notas: nulo(p.notas),
+  ocupacion: nulo(p.ocupacion), trabajo: nulo(p.trabajo), ocupantes: Math.max(1, p.ocupantes), mascotas: nulo(p.mascotas), procedencia: nulo(p.procedencia),
+  referencia: nulo(p.referencia), emergenciaNombre: nulo(p.emergenciaNombre), emergenciaRelacion: nulo(p.emergenciaRelacion), emergenciaCelular: nulo(p.emergenciaCelular),
+})
+export function validarPersona(p: Persona) {
+  const e: Record<string, string> = {}
+  const doc = p.documento.trim()
+  if (p.nombre.trim().length < 2) e.nombre = 'Escribe el nombre del inquilino.'
+  if (doc) {
+    if (p.tipoDocumento === 'dni' && !/^\d{8}$/.test(doc)) e.documento = 'El DNI tiene 8 números.'
+    if (p.tipoDocumento === 'ruc' && !/^(10|15|17|20)\d{9}$/.test(doc)) e.documento = 'El RUC tiene 11 números y empieza con 10 o 20.'
+    if ((p.tipoDocumento === 'ce' || p.tipoDocumento === 'pasaporte') && !/^[A-Z0-9]{6,12}$/i.test(doc)) e.documento = 'Revisa el número: entre 6 y 12 letras o números.'
+  }
+  if (p.celular && p.celular.replace(/\D/g, '').length < 9) e.celular = 'El celular tiene 9 números.'
+  if (p.emergenciaCelular && p.emergenciaCelular.replace(/\D/g, '').length < 9) e.emergenciaCelular = 'El celular tiene 9 números.'
+  if (p.correo && !/^\S+@\S+\.\S+$/.test(p.correo.trim())) e.correo = 'Revisa el correo.'
+  return e
+}
+
+/** Los datos que conviene tener de cada inquilino, por secciones. Solo el nombre es obligatorio. */
+function CamposPersona({ p, cambiar, errores }: { p: Persona; cambiar: (p: Persona) => void; errores: Record<string, string> }) {
+  const c = (k: keyof Persona) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => cambiar({ ...p, [k]: e.target.value })
+  return (
+    <>
+      <h3 className="font-display text-lg font-bold">La persona</h3>
+      <Campo etiqueta="Nombre completo" error={errores.nombre}><Entrada value={p.nombre} onChange={c('nombre')} autoComplete="off" placeholder="Ej.: Lucía Mendoza Ríos" /></Campo>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_1.3fr]">
+        <Campo etiqueta="Documento"><Seleccion value={p.tipoDocumento} onChange={c('tipoDocumento')}>{Object.entries(TIPOS_DOCUMENTO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</Seleccion></Campo>
+        <Campo etiqueta={`N.° de ${TIPOS_DOCUMENTO[p.tipoDocumento] ?? 'documento'} (opcional)`} error={errores.documento}>
+          <Entrada value={p.documento} onChange={c('documento')} inputMode={p.tipoDocumento === 'dni' || p.tipoDocumento === 'ruc' ? 'numeric' : 'text'} maxLength={12} />
+        </Campo>
+      </div>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <Campo etiqueta="Celular" ayuda="Para los recordatorios por WhatsApp." error={errores.celular}><Entrada value={p.celular} onChange={c('celular')} inputMode="tel" placeholder="987 654 321" /></Campo>
+        <Campo etiqueta="Correo (opcional)" error={errores.correo}><Entrada type="email" value={p.correo} onChange={c('correo')} /></Campo>
+        <Campo etiqueta="¿A qué se dedica? (opcional)"><Entrada value={p.ocupacion} onChange={c('ocupacion')} placeholder="Ej.: enfermera, estudiante, comerciante" /></Campo>
+        <Campo etiqueta="¿Dónde trabaja o estudia? (opcional)"><Entrada value={p.trabajo} onChange={c('trabajo')} placeholder="Ej.: Clínica San Pablo, ISIL" /></Campo>
+      </div>
+
+      <h3 className="mt-2 font-display text-lg font-bold">Quiénes vivirán</h3>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-[auto_1fr]">
+        <Campo etiqueta="¿Cuántas personas?" grupo><Contador valor={p.ocupantes} cambiar={(n) => cambiar({ ...p, ocupantes: n })} max={12} etiqueta="Personas" /></Campo>
+        <Campo etiqueta="Mascotas (opcional)"><Entrada value={p.mascotas} onChange={c('mascotas')} placeholder="Ej.: un perro pequeño" /></Campo>
+      </div>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <Campo etiqueta="¿Dónde vivía antes? (opcional)"><Entrada value={p.procedencia} onChange={c('procedencia')} placeholder="Ej.: Ate, o vino de Huancayo" /></Campo>
+        <Campo etiqueta="¿Cómo llegó? (opcional)"><Entrada value={p.referencia} onChange={c('referencia')} placeholder="Ej.: lo recomendó la señora Rosa, anuncio" /></Campo>
+      </div>
+
+      <h3 className="mt-2 font-display text-lg font-bold">En caso de emergencia</h3>
+      <p className="-mt-3 text-sm text-muted">Un familiar o conocido a quien llamar si pasa algo.</p>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+        <Campo etiqueta="Nombre"><Entrada value={p.emergenciaNombre} onChange={c('emergenciaNombre')} /></Campo>
+        <Campo etiqueta="¿Qué es suyo?"><Entrada value={p.emergenciaRelacion} onChange={c('emergenciaRelacion')} placeholder="Mamá, hermano…" /></Campo>
+        <Campo etiqueta="Celular" error={errores.emergenciaCelular}><Entrada value={p.emergenciaCelular} onChange={c('emergenciaCelular')} inputMode="tel" /></Campo>
+      </div>
+    </>
+  )
+}
 
 export type Mora = { tipo: keyof typeof MORAS; valor: number | null; gracia: number }
 /** Mora por atraso: tipo, monto y días de gracia. */
@@ -47,7 +121,8 @@ function CamposMora({ mora, cambiar }: { mora: Mora; cambiar: (m: Mora) => void 
 /** Nuevo inquilino con su contrato. Si llega un espacio, viene ya elegido. */
 export function HojaNuevoContrato({ abierta, cerrar, unidadId }: { abierta: boolean; cerrar: () => void; unidadId?: string | null }) {
   const { datos: libres } = useDatos(() => D.unidadesLibres(), [abierta])
-  const [f, setF] = useState({ nombre: '', documento: '', celular: '', correo: '', unidad: '', inicio: hoy(), fin: '', diaPago: DIA(hoy()), notas: '' })
+  const [f, setF] = useState({ unidad: '', inicio: hoy(), fin: '', diaPago: DIA(hoy()), notas: '' })
+  const [persona, setPersona] = useState<Persona>(personaVacia())
   const [renta, setRenta] = useState<number | null>(null)
   const [garantia, setGarantia] = useState<number | null>(null)
   const [garantiaPagada, setGarantiaPagada] = useState(true)
@@ -58,7 +133,7 @@ export function HojaNuevoContrato({ abierta, cerrar, unidadId }: { abierta: bool
 
   useEffect(() => {
     if (!abierta) return
-    setF({ nombre: '', documento: '', celular: '', correo: '', unidad: unidadId ?? '', inicio: hoy(), fin: '', diaPago: DIA(hoy()), notas: '' })
+    setF({ unidad: unidadId ?? '', inicio: hoy(), fin: '', diaPago: DIA(hoy()), notas: '' }); setPersona(personaVacia())
     setRenta(null); setGarantia(null); setGarantiaPagada(true); setErrores({}); setIncluye([]); setMora({ tipo: 'ninguna', valor: null, gracia: 3 })
   }, [abierta, unidadId])
   // Al elegir el espacio se propone su renta; la garantía suele ser un mes.
@@ -70,19 +145,16 @@ export function HojaNuevoContrato({ abierta, cerrar, unidadId }: { abierta: bool
   const cambiar = (k: keyof typeof f, v: string | number) => setF((x) => ({ ...x, [k]: v, ...(k === 'inicio' && typeof v === 'string' ? { diaPago: DIA(v) } : {}) }))
 
   const guardar = () => {
-    const e: Record<string, string> = {}
-    if (f.nombre.trim().length < 2) e.nombre = 'Escribe el nombre del inquilino.'
+    const e: Record<string, string> = validarPersona(persona)
     if (!f.unidad) e.unidad = 'Elige qué espacio alquila.'
     if (!renta) e.renta = 'Escribe cuánto paga al mes.'
-    if (f.documento && !/^\d{8}$|^[A-Z0-9]{9,12}$/i.test(f.documento.trim())) e.documento = 'El DNI tiene 8 números (o escribe el carné de extranjería).'
-    if (f.celular && f.celular.replace(/\D/g, '').length < 9) e.celular = 'El celular tiene 9 números.'
     if (f.fin && f.fin <= f.inicio) e.fin = 'La fecha de fin debe ser después del inicio.'
     if (mora.tipo !== 'ninguna' && !mora.valor) e.mora = 'Escribe el monto de la mora o elige «Sin mora».'
     setErrores(e)
-    if (Object.keys(e).length) return
+    if (Object.keys(e).length) { document.querySelector('[role=dialog] [role=alert]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return }
     correr(async () => {
       await D.crearContrato({
-        inquilino: { nombre: f.nombre.trim(), documento: f.documento.trim() || null, celular: f.celular.trim() || null, correo: f.correo.trim() || null, notas: f.notas.trim() || null },
+        inquilino: { ...aGuardar(persona), notas: f.notas.trim() || null },
         unidadId: f.unidad, inicio: f.inicio, fin: f.fin || null, renta: renta!, garantia: garantia ?? 0, diaPago: f.diaPago, garantiaPagada,
         incluye: incluye.join(',') || null, moraTipo: mora.tipo, moraValor: mora.valor ?? 0, diasGracia: mora.gracia,
       })
@@ -97,19 +169,17 @@ export function HojaNuevoContrato({ abierta, cerrar, unidadId }: { abierta: bool
         <p className="rounded-2xl bg-warn-tint p-4 text-[15px] font-semibold text-warn">No tienes espacios libres. Agrega un cuarto, departamento o local en «Espacios», o termina un contrato.</p>
       ) : (
         <div className="flex flex-col gap-5">
-          <h3 className="font-display text-lg font-bold">La persona</h3>
-          <Campo etiqueta="Nombre completo" error={errores.nombre}><Entrada value={f.nombre} onChange={(e) => cambiar('nombre', e.target.value)} autoComplete="off" placeholder="Ej.: Lucía Mendoza" /></Campo>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <Campo etiqueta="Celular" ayuda="Para enviarle recordatorios por WhatsApp." error={errores.celular}><Entrada value={f.celular} onChange={(e) => cambiar('celular', e.target.value)} inputMode="tel" placeholder="987 654 321" /></Campo>
-            <Campo etiqueta="DNI (opcional)" error={errores.documento}><Entrada value={f.documento} onChange={(e) => cambiar('documento', e.target.value)} inputMode="numeric" maxLength={12} /></Campo>
-          </div>
-          <Campo etiqueta="Correo (opcional)"><Entrada type="email" value={f.correo} onChange={(e) => cambiar('correo', e.target.value)} /></Campo>
+          <CamposPersona p={persona} cambiar={setPersona} errores={errores} />
 
           <h3 className="mt-2 font-display text-lg font-bold">El acuerdo</h3>
           <Campo etiqueta="¿Qué espacio alquila?" error={errores.unidad}>
             <Seleccion value={f.unidad} onChange={(e) => { cambiar('unidad', e.target.value); setRenta(null); setGarantia(null) }}>
               <option value="">Elige un espacio libre…</option>
-              {libres?.map((u) => <option key={u.id} value={u.id}>{u.nombre} · {u.propiedad}</option>)}
+              {gruposLibres(libres ?? []).map((g) => (
+                <optgroup key={g.titulo} label={g.titulo}>
+                  {g.unidades.map((u) => <option key={u.id} value={u.id}>{u.nombre}{u.bano ? ` · ${BANOS[u.bano].toLowerCase()}` : ''}{u.renta_sugerida ? ` · ${soles(u.renta_sugerida)}` : ''}</option>)}
+                </optgroup>
+              ))}
             </Seleccion>
           </Campo>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -139,14 +209,25 @@ export function HojaNuevoContrato({ abierta, cerrar, unidadId }: { abierta: bool
   )
 }
 
+function gruposLibres(l: Awaited<ReturnType<typeof D.unidadesLibres>>) {
+  const g: { titulo: string; unidades: typeof l }[] = []
+  for (const u of l) {
+    const titulo = u.piso ? `${u.propiedad} · ${nombrePiso(u.piso)}` : u.propiedad
+    let x = g.find((y) => y.titulo === titulo)
+    if (!x) g.push((x = { titulo, unidades: [] }))
+    x.unidades.push(u)
+  }
+  return g
+}
+
 /** Contrato de alquiler para imprimir. Es un modelo referencial. */
 function ContratoDoc({ i, firma }: { i: D.InquilinoVista; firma: string }) {
   const p: React.CSSProperties = { fontSize: 14.5, lineHeight: 1.75, margin: '0 0 12px', textAlign: 'justify' }
   return (
     <div style={{ fontFamily: 'Inter Variable, system-ui, sans-serif', color: '#1c1917', maxWidth: 680 }}>
       <h1 style={{ fontSize: 20, textAlign: 'center', margin: '0 0 22px' }}>CONTRATO DE ARRENDAMIENTO</h1>
-      <p style={p}>Conste por el presente documento el contrato de arrendamiento que celebran, de una parte, <b>{firma}</b>, a quien se denominará <b>EL ARRENDADOR</b>; y de la otra parte, <b>{i.nombre}</b>{i.documento ? <>, identificado(a) con documento N.° <b>{i.documento}</b></> : null}, a quien se denominará <b>EL ARRENDATARIO</b>, en los términos siguientes:</p>
-      <p style={p}><b>PRIMERA — Objeto.</b> EL ARRENDADOR da en alquiler a EL ARRENDATARIO el espacio <b>{i.unidad}</b> ubicado en <b>{i.propiedad}</b>, para uso de vivienda o el uso que las partes acuerden.</p>
+      <p style={p}>Conste por el presente documento el contrato de arrendamiento que celebran, de una parte, <b>{firma}</b>, a quien se denominará <b>EL ARRENDADOR</b>; y de la otra parte, <b>{i.nombre}</b>{i.documento ? <>, identificado(a) con {TIPOS_DOCUMENTO[i.tipo_documento] ?? 'documento'} N.° <b>{i.documento}</b></> : null}, a quien se denominará <b>EL ARRENDATARIO</b>, en los términos siguientes:</p>
+      <p style={p}><b>PRIMERA — Objeto.</b> EL ARRENDADOR da en alquiler a EL ARRENDATARIO el espacio <b>{i.unidad}</b>{i.piso ? <>, en el <b>{nombrePiso(i.piso).toLowerCase()}</b>,</> : null} ubicado en <b>{i.propiedad}</b>{i.direccion ? <> ({i.direccion})</> : null}{i.bano ? <>, con {BANOS[i.bano].toLowerCase()}</> : null}, para uso de vivienda o el uso que las partes acuerden.{i.ocupantes > 1 ? <> Vivirán en él {i.ocupantes} personas.</> : null}</p>
       <p style={p}><b>SEGUNDA — Plazo.</b> El contrato rige desde el <b>{i.inicio ? fechaLarga(i.inicio) : '—'}</b>{i.fin ? <> hasta el <b>{fechaLarga(i.fin)}</b></> : ' por plazo indeterminado'}.</p>
       <p style={p}><b>TERCERA — Renta.</b> La renta mensual es de <b>{soles(i.renta ?? 0)}</b>, que EL ARRENDATARIO pagará el día <b>{i.dia_pago}</b> de cada mes. Los servicios de agua, luz e internet se pagan aparte, según lo que corresponda a cada mes.</p>
       <p style={p}><b>CUARTA — Garantía.</b> EL ARRENDATARIO entrega una garantía de <b>{soles(i.garantia ?? 0)}</b>, que le será devuelta al término del contrato, descontando deudas o daños, si los hubiera.</p>
@@ -177,7 +258,8 @@ export function HojaInquilino({ id, cerrar }: { id: string | null; cerrar: () =>
   const { imprimir, portal, puede } = useImprimir()
   useEffect(() => setModo('ver'), [id])
 
-  const [d, setD] = useState({ nombre: '', documento: '', celular: '', correo: '', notas: '' })
+  const [d, setD] = useState<Persona>(personaVacia())
+  const [errD, setErrD] = useState<Record<string, string>>({})
   const [k, setK] = useState<{ renta: number | null; diaPago: number; fin: string; incluye: string[]; mora: Mora }>({ renta: null, diaPago: 1, fin: '', incluye: [], mora: { tipo: 'ninguna', valor: null, gracia: 3 } })
   const [acta, setActa] = useState<'entrega' | 'devolucion' | null>(null)
   const [garantiaHoja, setGarantiaHoja] = useState(false)
@@ -186,7 +268,7 @@ export function HojaInquilino({ id, cerrar }: { id: string | null; cerrar: () =>
   const [finFecha, setFinFecha] = useState(hoy())
   useEffect(() => {
     if (!i) return
-    setD({ nombre: i.nombre, documento: i.documento ?? '', celular: i.celular ?? '', correo: i.correo ?? '', notas: i.notas ?? '' })
+    setD(personaDe(i)); setErrD({})
     setK({ renta: i.renta, diaPago: i.dia_pago ?? 1, fin: i.fin ?? '', incluye: aLista(i.incluye), mora: { tipo: (i.mora_tipo ?? 'ninguna') as Mora['tipo'], valor: i.mora_valor || null, gracia: i.dias_gracia ?? 0 } })
   }, [i?.id, modo]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -196,8 +278,9 @@ export function HojaInquilino({ id, cerrar }: { id: string | null; cerrar: () =>
 
   const pie = !i ? undefined : modo === 'datos' ? (
     <Boton variante="secundario" tam="lg" className="w-full" cargando={ocupado} onClick={() => correr(async () => {
-      if (d.nombre.trim().length < 2) throw new Error('Escribe el nombre.')
-      await D.guardarInquilino(i.id, { nombre: d.nombre.trim(), documento: d.documento || null, celular: d.celular || null, correo: d.correo || null, notas: d.notas || null }); setModo('ver')
+      const e = validarPersona(d); setErrD(e)
+      if (Object.keys(e).length) throw new Error(Object.values(e)[0])
+      await D.guardarInquilino(i.id, aGuardar(d)); setModo('ver')
     }, 'Datos guardados')}>Guardar cambios</Boton>
   ) : modo === 'contrato' ? (
     <Boton variante="secundario" tam="lg" className="w-full" cargando={ocupado} onClick={() => correr(async () => {
@@ -227,12 +310,31 @@ export function HojaInquilino({ id, cerrar }: { id: string | null; cerrar: () =>
             <Avatar nombre={i.nombre} tam={56} tono={activo ? 'ren' : 'gris'} />
             <div className="min-w-0 flex-1 text-[15px]">
               {i.celular && <div>📱 {i.celular}</div>}
-              {i.documento && <div className="text-muted">DNI {i.documento}</div>}
+              {i.documento && <div className="text-muted">{TIPOS_DOCUMENTO[i.tipo_documento] ?? 'DNI'} {i.documento}</div>}
               {i.correo && <div className="truncate text-muted">{i.correo}</div>}
-              {i.notas && <div className="mt-1 text-muted">{i.notas}</div>}
+              {i.unidad && detalleEspacio(i) && <div className="text-muted">{i.unidad} · {detalleEspacio(i)}</div>}
             </div>
             <Boton tam="sm" variante="fantasma" icono="editar" onClick={() => setModo('datos')}>Editar</Boton>
+            {(i.ocupacion || i.trabajo || i.ocupantes > 1 || i.mascotas || i.procedencia || i.referencia || i.notas) && (
+              <dl className="grid w-full grid-cols-1 gap-x-6 gap-y-2 border-t border-line pt-3 text-[15px] sm:grid-cols-2">
+                {(i.ocupacion || i.trabajo) && <div><dt className="text-sm text-muted">Se dedica a</dt><dd className="font-semibold">{[i.ocupacion, i.trabajo].filter(Boolean).join(' · ')}</dd></div>}
+                <div><dt className="text-sm text-muted">Viven</dt><dd className="font-semibold">{i.ocupantes === 1 ? '1 persona' : `${i.ocupantes} personas`}{i.mascotas ? ` · ${i.mascotas}` : ''}</dd></div>
+                {i.procedencia && <div><dt className="text-sm text-muted">Vivía en</dt><dd className="font-semibold">{i.procedencia}</dd></div>}
+                {i.referencia && <div><dt className="text-sm text-muted">Llegó por</dt><dd className="font-semibold">{i.referencia}</dd></div>}
+                {i.notas && <div className="sm:col-span-2"><dt className="text-sm text-muted">Notas</dt><dd>{i.notas}</dd></div>}
+              </dl>
+            )}
           </div>
+          {i.emergencia_nombre || i.emergencia_celular ? (
+            <div className="-mt-3 flex flex-wrap items-center gap-3 rounded-3xl bg-warn-tint/60 p-4">
+              <span className="text-warn"><Icono n="alerta" size={20} /></span>
+              <span className="min-w-0 flex-1 text-[15px]"><span className="block text-sm text-muted">En caso de emergencia</span>
+                <b>{i.emergencia_nombre ?? 'Contacto'}</b>{i.emergencia_relacion ? ` (${i.emergencia_relacion})` : ''}{i.emergencia_celular ? ` · ${i.emergencia_celular}` : ''}</span>
+              {i.emergencia_celular && <Boton tam="sm" variante="fantasma" icono="telefono" onClick={() => abrirAfuera(`tel:${i.emergencia_celular!.replace(/\s/g, '')}`)}>Llamar</Boton>}
+            </div>
+          ) : activo && (
+            <button onClick={() => setModo('datos')} className="-mt-3 self-start text-sm font-semibold text-ren-ink underline underline-offset-4">Agregar contacto de emergencia</button>
+          )}
 
           {i.contrato_id && (
             <section className="rounded-3xl bg-white p-4 ring-1 ring-line">
@@ -309,12 +411,7 @@ export function HojaInquilino({ id, cerrar }: { id: string | null; cerrar: () =>
 
       {i && modo === 'datos' && (
         <div className="flex flex-col gap-5">
-          <Campo etiqueta="Nombre completo"><Entrada value={d.nombre} onChange={(e) => setD({ ...d, nombre: e.target.value })} /></Campo>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <Campo etiqueta="Celular"><Entrada value={d.celular} inputMode="tel" onChange={(e) => setD({ ...d, celular: e.target.value })} /></Campo>
-            <Campo etiqueta="DNI"><Entrada value={d.documento} inputMode="numeric" onChange={(e) => setD({ ...d, documento: e.target.value })} /></Campo>
-          </div>
-          <Campo etiqueta="Correo"><Entrada type="email" value={d.correo} onChange={(e) => setD({ ...d, correo: e.target.value })} /></Campo>
+          <CamposPersona p={d} cambiar={setD} errores={errD} />
           <Campo etiqueta="Notas"><AreaTexto value={d.notas} onChange={(e) => setD({ ...d, notas: e.target.value })} /></Campo>
           <Boton variante="fantasma" onClick={() => setModo('ver')}>Cancelar</Boton>
         </div>

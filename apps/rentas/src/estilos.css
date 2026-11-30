@@ -1,6 +1,7 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/space-grotesk";
 @import "tailwindcss";
+@source "../../../packages/ui/src";
 
 @theme {
   --font-sans: "Inter Variable", system-ui, sans-serif;
@@ -14,6 +15,11 @@
   --color-card: #ffffff;
   --color-orbi: #6366f1;
   --color-gold: #fbbf24;
+
+  --color-app: #f97316;
+  --color-app-deep: #c2410c;
+  --color-app-ink: #9a3412;
+  --color-app-tint: #fff1e6;
 
   --color-ren: #f97316;
   --color-ren-deep: #c2410c;

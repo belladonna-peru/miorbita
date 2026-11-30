@@ -9,7 +9,10 @@ const escritorio = path.join(aqui, '..')
 const raiz = path.join(escritorio, '..', '..')
 const destino = path.join(escritorio, 'apps-web')
 
-const APPS = [{ id: 'rentas', paquete: '@miorbita/rentas', carpeta: 'apps/rentas/dist' }]
+const APPS = [
+  { id: 'rentas', paquete: '@miorbita/rentas', carpeta: 'apps/rentas/dist' },
+  { id: 'finanzas', paquete: '@miorbita/finanzas', carpeta: 'apps/finanzas/dist' },
+]
 
 rmSync(destino, { recursive: true, force: true })
 mkdirSync(destino, { recursive: true })
